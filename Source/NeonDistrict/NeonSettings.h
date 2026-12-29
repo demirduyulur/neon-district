@@ -39,6 +39,20 @@ struct FNeonMode
 	float TargetAverageFps = 0;
 };
 
+/** A place on the way of the benchmark's camera. */
+USTRUCT()
+struct FNeonRoutePoint
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, Category = "Route")
+	FVector At = FVector::ZeroVector;
+
+	/** How fast the camera is here, in cm per second. In between, the speed changes smoothly. */
+	UPROPERTY(EditAnywhere, Category = "Route")
+	float Speed = 500;
+};
+
 /** Everything that can be tuned without compiling. The values are in Config/DefaultGame.ini. */
 UCLASS(Config = Game, DefaultConfig)
 class UNeonSettings : public UDeveloperSettings
@@ -57,15 +71,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	float MemoryGrowthLimitGB = 0;
 
-	/** The camera flies through these points in a closed loop. */
+	/** The camera goes through these points in a closed loop. */
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
-	TArray<FVector> Route;
+	TArray<FNeonRoutePoint> Route;
 
-	/** In cm per second. */
-	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
-	float RouteSpeed = 0;
-
-	/** How long the camera waits at the start, so that loading doesn't count. */
+	/** How long the camera waits at the start, so that loading doesn't count. Then it waits for green at the crossing. */
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	float WarmUpSeconds = 0;
 };

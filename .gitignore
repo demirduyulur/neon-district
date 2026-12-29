@@ -20,3 +20,6 @@ Content/TestStreet/
 Benchmarks/*/*
 !Benchmarks/*/result.txt
 Screenshots/
+
+# Test maps and materials of the tools
+Content/Lab/

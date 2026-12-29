@@ -1,10 +1,11 @@
 #!/bin/bash
-# Builds and packages the game, then benchmarks it: every screen mode flies the route three times and
+# Builds and packages the game, then benchmarks it: the camera travels through the city three times and
 # the flight with the middle 1% low counts. Installs nothing and leaves the files in Git alone.
 #
-# Usage: bash Tools/bench.sh [--modes "1080p 4K"] [--runs N] [--soak] [--no-build | --build-only] [--engine DIR]
-#   --modes       screen modes to measure (default: both)
+# Usage: bash Tools/bench.sh [--modes 1080p] [--runs N] [--set "r.A=1;r.B=2"] [--soak] [--no-build | --build-only] [--engine DIR]
+#   --modes       screen modes to measure, from Config/DefaultGame.ini (default: 1080p)
 #   --runs        flights per mode (default: 3)
+#   --set         graphics settings to try out in this benchmark only
 #   --soak        leak test instead: one flight of 30 minutes in the 1080p mode
 #   --no-build    measure the app from last time again
 #   --build-only  build and package, but measure nothing
@@ -14,15 +15,15 @@ if [ "$(uname -s)" != Darwin ]; then echo "Run this on the Mac you build and pla
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/stage0/common.sh"
 
-modes='1080p 4K' flights=3 minutes='' build=yes measure=yes engine=''
+modes=1080p flights=3 minutes='' settings='' build=yes measure=yes engine=''
 while [ $# -gt 0 ]; do
   case $1 in
     --soak) modes=1080p flights=1 minutes=30 ;;
     --no-build) build=no ;;
     --build-only) measure=no ;;
-    --modes | --runs | --engine)
+    --modes | --runs | --set | --engine)
       [ $# -ge 2 ] || die "$1 needs a value."
-      case $1 in --modes) modes=$2 ;; --runs) flights=$2 ;; --engine) engine=${2%/} ;; esac
+      case $1 in --modes) modes=$2 ;; --runs) flights=$2 ;; --set) settings=$2 ;; --engine) engine=${2%/} ;; esac
       shift ;;
     *) die "Unknown option $1. See the top of this file." ;;
   esac
@@ -57,6 +58,9 @@ for mode in $modes; do
   else skipped="$skipped$mode: not measured. This screen is only $width pixels wide, and the mode needs $pixels."$'\n'; fi
 done
 skipped=${skipped%$'\n'}
+if [ "$build" = yes ] && [ "$(wc -c <"$root/Content/Maps/District.umap" 2>/dev/null || echo 0)" -lt 1000 ]; then
+  die "The city isn't in Content/Maps." "Git LFS stores it. Get it with: git lfs pull"
+fi
 if [ -z "$fitting" ] && [ $measure = yes ]; then
   die "$skipped" "If the screen stands upright, turn it: System Settings > Displays > Rotation. To only build: --build-only"
 fi
@@ -82,33 +86,26 @@ result="$logs/result.txt"
 mkdir -p "$logs" || die "Can't create $logs"
 say "$(sysctl -n machdep.cpu.brand_string) with $(mem_gb) GB, macOS $(sw_vers -productVersion), $(date '+%Y-%m-%d %H:%M')"
 say "$built"
+if [ -n "$settings" ]; then say "Trying out: $settings"; fi
 echo
 
 caffeinate -di -t 10800 & # keeps the Mac awake and the screen on, for three hours at most
 helper=$!
-
-# The editor's exit code is 0 even after a Python error, so only the script's last line counts.
-street_done() { grep -qs TEST_STREET_DONE "$logs/street.log" "$logs/editor.log"; }
-make_street() {
-  rm -rf "$root/Content/TestStreet" "$root/Content/Maps/TestStreet.umap" "$root/Saved/TestStreet.done"
-  run_for 3600 street_done "$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$project" \
-    "-ExecutePythonScript=$root/Tools/make_test_street.py" -unattended -nosplash -stdout -FullStdOutLogOutput "-abslog=$logs/editor.log"
-  if street_done; then touch "$root/Saved/TestStreet.done"; return 0; fi
-  cat "$logs/editor.log"
-  return 1
-}
 
 if [ "$build" = yes ]; then
   limit_compile_jobs "$root" "$(job_limit)"
   step "Check the frame statistics" "$logs/tests.log" bash "$root/Tests/run.sh"
   step "Compile the game" "$logs/compile.log" \
     "$engine/Engine/Build/BatchFiles/Mac/Build.sh" NeonDistrictEditor Mac Development "-project=$project" -waitmutex
-  if [ ! -f "$root/Content/Maps/TestStreet.umap" ] || [ ! "$root/Saved/TestStreet.done" -nt "$root/Tools/make_test_street.py" ]; then
-    step "Build the test street" "$logs/street.log" make_street
-  fi
+  # The app from last time stays until the new one is finished.
+  rm -rf "$packaged.new"
+  package_app "$engine" "$project" Shipping "$packaged.new" "$logs/package.log"
   rm -rf "$packaged"
-  package_app "$engine" "$project" Shipping "$packaged" "$logs/package.log"
+  mv "$packaged.new" "$packaged"
+  app=$(find_app "$packaged")
   echo "$built" >"$packaged/built.txt"
+  # Two more copies of the same app that Unreal leaves behind
+  rm -rf "$root/Saved/StagedBuilds" "$root/Binaries/Mac/NeonDistrict-Mac-Shipping.app"
 fi
 if [ $measure = no ]; then
   echo
@@ -122,7 +119,7 @@ field() { printf '%s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p"; } # result lin
 
 fly() { # mode, number of the flight
   local log="$logs/$1-$2.log" line hz
-  run_app $((${LAUNCH_LIMIT:-300} + ${minutes:-0} * 60)) "$app" -NeonBenchmark "-NeonMode=$1" ${minutes:+"-NeonMinutes=$minutes"} >"$log" 2>&1 ||
+  run_app $((${LAUNCH_LIMIT:-300} + ${minutes:-0} * 60)) "$app" -NeonBenchmark "-NeonMode=$1" ${minutes:+"-NeonMinutes=$minutes"} ${settings:+"-NeonSet=$settings"} >"$log" 2>&1 ||
     die "Flight $2 in the $1 mode failed." "$(explain "$log")"
   line=$(grep -a '^NEON_BENCHMARK ' "$log" | tail -1)
   if grep -qa '^NEON_STOPPED' "$log"; then

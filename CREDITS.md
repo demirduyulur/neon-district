@@ -1,51 +1,36 @@
-# Assets: shopping list and credits
+# Assets: sources and licenses
 
-For Stage 2, the first finished street block. Nothing on this list is in the game yet. Everything is free, and nothing needs an account.
+Everything here was free and needed no account. The downloads are in `~/UnrealProjects/neon-assets`, outside this repository. Only what the game uses goes into Git.
 
-Put the downloads into `~/UnrealProjects/neon-assets`, as ZIP files or unpacked. They don't belong in this repository: only what the game uses goes into Git.
+## The shape of the city
 
-## Textures: ambientCG, 288 MB
-
-License: [CC0 1.0](https://docs.ambientcg.com/license/), free for any use without credit. On each page, pick the download named under File.
-
-| Texture | For | File | Size |
-|---|---|---|---|
-| [Asphalt025C](https://ambientcg.com/view?id=Asphalt025C) | Road, dark and wet | 2K-JPG | 31 MB |
-| [Asphalt024C](https://ambientcg.com/view?id=Asphalt024C) | Cracked, wet patches in the road | 2K-JPG | 31 MB |
-| [Concrete047A](https://ambientcg.com/view?id=Concrete047A) | Sidewalks | 2K-JPG | 31 MB |
-| [RoadLines001](https://ambientcg.com/view?id=RoadLines001) | Lane markings | 2K-PNG | 8 MB |
-| [ManholeCover009](https://ambientcg.com/view?id=ManholeCover009) | Manhole covers | 2K-JPG | 23 MB |
-| [Facade018A](https://ambientcg.com/view?id=Facade018A) | High-rise fronts | 2K-JPG | 22 MB |
-| [Facade020A](https://ambientcg.com/view?id=Facade020A) | High-rise fronts, second type | 2K-JPG | 23 MB |
-| [Concrete020](https://ambientcg.com/view?id=Concrete020) | Patched, plastered walls | 2K-JPG | 27 MB |
-| [Bricks051](https://ambientcg.com/view?id=Bricks051) | Brick walls | 2K-JPG | 26 MB |
-| [CorrugatedSteel001](https://ambientcg.com/view?id=CorrugatedSteel001) | Shop shutters, fences | 2K-JPG | 15 MB |
-| [PaintedMetal001](https://ambientcg.com/view?id=PaintedMetal001) | Doors, pipes, sign boxes | 2K-JPG | 28 MB |
-| [Leaking001](https://ambientcg.com/view?id=Leaking001) | Water stains on walls | 2K-PNG | 23 MB |
-
-## Models: Poly Haven
-
-License: CC0, stated on each page. Choose 2K and glTF. I couldn't look up the sizes. The download button should show them.
-
-| Model | For | Triangles |
+| Source | Used for | License |
 |---|---|---|
-| [Exterior Aircon Unit](https://polyhaven.com/a/exterior_aircon_unit) | Walls and roofs | 19,000 |
-| [Modular Fire Escape](https://polyhaven.com/a/modular_fire_escape) | Side of a brick building | 11,000 |
-| [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) | Alley | 14,000 |
-| [Utility Box 01](https://polyhaven.com/a/utility_box_01) | Sidewalk | 4,000 |
-| [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) | Sidewalk. Needs simplifying. | 86,000 |
-| [Street Lamp 02](https://polyhaven.com/a/street_lamp_02) | Wall lamp in the alley | 20,000 |
+| [PLATEAU](https://www.mlit.go.jp/plateau/) by Japan's Ministry of Land, Infrastructure, Transport and Tourism (MLIT): Shibuya City, 2025 edition | Terrain, streets and the outlines and heights of the buildings | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
-## Font
+"3D city model of Shibuya City (Project PLATEAU, MLIT Japan and Shibuya City), CC BY 4.0." We edited it: cut out about 1.1 km × 1.1 km, moved it, simplified it and rebuilt it as game models. The façades, shops, signs, markings, names and logos are ours. The district in the game is called Amagiri. No real shop, brand or landmark is shown.
 
-| Font | For | License |
+## Models
+
+| Source | Used for | License |
 |---|---|---|
-| [Tilt Neon](https://fonts.google.com/specimen/Tilt+Neon) | Neon signs | [SIL Open Font License 1.1](https://openfontlicense.org): its license file has to stay with the font |
+| [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, model and textures by Eric Chadwick | Base of the sports car. Changed: logos removed, new paint and lights, split into parts | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft | People and their movements. Textures made smaller | [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md) |
+| [Poly Haven](https://polyhaven.com) | Street furniture | [CC0](https://polyhaven.com/license) |
 
-## Made by script instead
+## Textures
 
-Building shapes, street lamps, neon signs, puddles, rain and fog, so they are original. All shop names, logos and posters are too.
+| Source | Used for | License |
+|---|---|---|
+| [ambientCG](https://ambientcg.com) | Asphalt, concrete, tiles, brick, metal, plaster, leaks | [CC0](https://docs.ambientcg.com/license/) |
+| [Poly Haven](https://polyhaven.com) | Street and wall surfaces | [CC0](https://polyhaven.com/license) |
 
-## Later
+## Fonts
 
-Characters and animations come with Stage 3, sounds with Stage 6. The list for each stage comes when that stage starts.
+All from [Google Fonts](https://fonts.google.com) under the [SIL Open Font License 1.1](https://openfontlicense.org). The license texts are next to the font files in `Content/Fonts`.
+
+Signs: Tilt Neon, Dela Gothic One, Reggae One, RocknRoll One, DotGothic16, Rampart One, Yusei Magic, Noto Sans JP, Zen Maru Gothic, Shippori Mincho, Monoton, Bungee, Potta One. Interface: Rajdhani, Orbitron, Teko.
+
+## Made for this game by script
+
+Buildings, shop fronts, signs, posters, screens, street furniture, the other cars, rain, all sounds and music. The scripts are in `Tools`.

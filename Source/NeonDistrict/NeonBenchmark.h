@@ -9,8 +9,9 @@ class UCameraComponent;
 class USplineComponent;
 
 /**
- * Flies one lap of the route in UNeonSettings, records every frame, reports the result and removes itself.
- * With -NeonMinutes=30 on the command line it keeps flying for that long.
+ * Takes the camera through the city on the route in UNeonSettings, records every frame, reports the result and removes itself.
+ * It begins when people get green at the crossing, on foot and then as fast as a car, with the same traffic and crowd as in the game.
+ * With -NeonMinutes=30 on the command line it keeps going round for that long.
  * With -NeonShots=8 it saves that many pictures along the lap instead. Saving them takes time, so it reports no numbers.
  */
 UCLASS()
@@ -22,7 +23,7 @@ public:
 	ANeonBenchmark();
 	virtual void Tick(float DeltaSeconds) override;
 
-	/** For flights of several minutes, otherwise 0. */
+	/** For laps of several minutes, otherwise 0. */
 	int32 GetMinutesLeft() const;
 
 protected:
@@ -30,8 +31,12 @@ protected:
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
-	double GetLapSeconds() const;
-	void MoveCamera(double Distance);
+	void MeasureLap();
+	double GetLapSeconds() const { return ReachedAt.Num() > 0 ? ReachedAt.Last() : 0; }
+	/** Where the camera is after so many seconds. Starts again after a lap. */
+	FVector GetPlace(double Seconds) const;
+	void MoveCamera(double Seconds);
+	bool IsReadyToStart() const;
 	void TakeShot();
 	void ReportShots();
 	void Finish();
@@ -43,8 +48,12 @@ private:
 	UPROPERTY()
 	TObjectPtr<UCameraComponent> Camera;
 
+	/** Seconds into the lap at which the camera reaches each piece of the route */
+	TArray<double> ReachedAt;
 	double SecondsToRecord = 0;
+	double WarmUpStart = 0;
 	double StartTime = 0;
+	int32 WalkSignal = INDEX_NONE;
 	int32 Shots = 0;
 	int32 ShotsTaken = 0;
 };
