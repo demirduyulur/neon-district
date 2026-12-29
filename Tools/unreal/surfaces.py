@@ -102,15 +102,15 @@ float puddle = water.x, film = water.y * (1 - 0.45 * track);
 SURFACE = """
 // Water between the grains is smooth, the tips of the grains stay rough. Far away both melt into one long, blurred reflection.
 float valley = smoothstep(0.80, 0.20, grain), far = saturate(meters / 45);
-float rough = lerp(dry, lerp(0.27, 0.10, lerp(valley, 0.5, far)) + 0.07 * track, film);
-rough = lerp(rough, 0.025 + 0.10 * far * Rain, puddle);
+float rough = lerp(dry, lerp(0.19, 0.07, lerp(valley, 0.6, far)) + 0.05 * track, film);
+rough = lerp(rough, 0.02 + 0.06 * far * Rain, puddle);
 color *= lerp(1, 0.55, film) * lerp(1, 0.75, puddle);
-float2 slope = rise * lerp(0.9, 0.55, film) * (1 - puddle) * (1 - 0.7 * far);
+float2 slope = rise * lerp(0.9, 0.30, film) * (1 - puddle) * (1 - 0.7 * far);
 float close = saturate(2 - meters / 9) * Rain * (0.15 + 0.85 * puddle);
 if (close > 0.01) slope += N.rings(Rings, RingsSampler, q, T, meters, Rain) * 0.55 * close;
 Rough = rough;
 Spec = 1;
-float shine = lerp(0.04, 0.105, max(film, puddle));
+float shine = lerp(0.04, 0.12, max(film, puddle));
 """
 
 

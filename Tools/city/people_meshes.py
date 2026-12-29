@@ -445,6 +445,38 @@ def save_move(name, base):
 
 # ---- Pictures ----
 
+# The main character is eighteen and blond. His model has brown hair.
+BLOND = "Male_Adult_11"
+
+
+def make_blond(image):
+    """Paints the hair and the eyebrows of a head picture (0 to 1, sRGB) blond. The strands keep their light and shadow."""
+    from scipy.ndimage import gaussian_filter
+    h, w, _ = image.shape
+    y, x = np.mgrid[0:h, 0:w] / h
+    side = np.abs(x - 0.5)
+    light = image @ (0.3, 0.6, 0.1)
+
+    def ramp(value, a, b):
+        t = np.clip((value - a) / (b - a), 0, 1)
+        return t * t * (3 - 2 * t)
+
+    # Hair is darker than skin, grows around the face, and isn't inside the ears
+    dark = ramp(gaussian_filter(light, w / 512), 0.68, 0.52)
+    face = ramp(side, 0.2, 0.15) * ramp(y, 0.13, 0.17)
+    ear = ramp(np.hypot((side - 0.258) / 0.055, (y - 0.355) / 0.075), 1.05, 0.85)
+    neck = ramp(y, 0.38, 0.43) * ramp(side, 0.4, 0.34)  # the shadow under the jaw
+    hair = dark * (1 - face) * (1 - ear) * (1 - neck) * ramp(y, 0.52, 0.42)
+    brow = 0.4 * dark * ramp(np.hypot((side - 0.075) / 0.07, (y - 0.245) / 0.022), 1.1, 0.8)
+    amount = np.maximum(hair, brow)[..., None]
+    middle = np.median(light[hair > 0.9])
+    strand = np.maximum(light / middle, 0.15)[..., None]
+    strand = np.where(strand > 1, 1 + 0.42 * np.tanh((strand - 1) / 0.6), strand ** 0.9)
+    blond = np.array((0.60, 0.485, 0.335)) * strand
+    blond += np.array((0.05, 0.05, 0.05)) * np.clip(strand - 1, 0, 1)  # light tips
+    return np.clip(image * (1 - amount) + blond * amount, 0, 1)
+
+
 def save_pictures(name):
     """Hair pictures get color behind the see-through parts, so that small copies have no dark edges. Returns the color of the skin."""
     from PIL import Image
@@ -472,6 +504,9 @@ def save_pictures(name):
             h, w, _ = image.shape
             cheeks = image[int(h * 0.37):int(h * 0.44), int(w * 0.41):int(w * 0.59)].reshape(-1, 3)
             skin = tuple(np.round(np.median(cheeks, 0) ** 2.2, 4).tolist())
+            if name == BLOND:
+                pictures[kind] = os.path.join(OUT, "pictures", f"T_{name}_{kind}.png")
+                Image.fromarray((make_blond(image) * 255).round().astype("u1")).save(pictures[kind], compress_level=4)
     return {"pictures": pictures, "skin": skin}
 
 
@@ -673,8 +708,12 @@ def main(what):
         if os.path.isdir(os.path.join(PEOPLE, "avatars", name)) and (not what or name in what):
             people[name] = save_person(name) | save_pictures(name)
             print(name, people[name]["height"], people[name]["triangles"], people[name]["skin"])
-    if not what:
-        with open(os.path.join(OUT, "people.json"), "w") as f:
+    if people:
+        file = os.path.join(OUT, "people.json")
+        if what and os.path.exists(file):  # only some of them: the others stay
+            with open(file) as f:
+                people = json.load(f) | people
+        with open(file, "w") as f:
             json.dump(people, f, indent=1)
 
 

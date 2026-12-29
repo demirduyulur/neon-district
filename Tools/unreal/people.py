@@ -17,7 +17,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 BUILD, SOURCE = f"{ROOT}/build/people", f"{ROOT}/people/avatars"
 GAME = "/Game/People"
 SKELETON = f"{GAME}/SK_People_Skeleton"
-HERO = "Male_Adult_12"
+HERO = "Male_Adult_11"
 # Share of the triangles and size on screen (1 = as tall as the picture) of the four levels of detail
 LEVELS = ((1.0, 1.0), (0.5, 0.42), (0.2, 0.2), (0.07, 0.09))
 FINGERS = [f"{side}_Finger{finger}{joint}" for side in "LR" for finger in range(5) for joint in ("", "1", "2")]
@@ -339,7 +339,7 @@ def make_things():
 
 # name: role, usual walk, share in the crowd, height compared to the model, clothes may change color
 CAST = {
-    "Male_Adult_12": ("HERO", "m_walk_neutral", 0, 0.99, False),
+    "Male_Adult_11": ("HERO", "m_walk_neutral", 0, 0.975, False),
     "Male_Adult_18": ("CONTACT", "m_walk_cool_01", 0.3, 0.985, True),
     "Business_Female_02": ("CONTACT", "f_walk_self_assured", 0.3, 0.955, False),
     "Male_Adult_04": ("CONTACT", "m_walk_cool_01", 0.6, 0.955, True),
@@ -355,7 +355,7 @@ CAST = {
     "Male_Adult_08": ("CROWD", "m_walk_neutral", 1, 0.95, True),
     "Male_Adult_09": ("CROWD", "m_walk_neutral_02", 1.9, 0.96, True),
     "Male_Adult_10": ("CROWD", "m_walk_cool_01", 1.9, 0.955, True),
-    "Male_Adult_11": ("CROWD", "m_walk_neutral_01", 1, 0.97, True),
+    "Male_Adult_12": ("CROWD", "m_walk_neutral_01", 1, 0.97, True),
     "Male_Adult_13": ("CROWD", "m_walk_neutral", 0.9, 0.955, True),
     "Male_Adult_14": ("CROWD", "m_walk_neutral_01", 0.9, 0.965, True),
     "Male_Adult_17": ("CROWD", "m_walk_cool_01", 1, 0.98, True),

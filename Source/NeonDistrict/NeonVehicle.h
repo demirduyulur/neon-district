@@ -244,6 +244,8 @@ public:
 
 protected:
 	virtual void CreateWheels() override;
+	virtual void SetupVehicle(TUniquePtr<Chaos::FSimpleWheeledVehicle>& PVehicle) override;
+	void ConfigureWheel(UChaosVehicleWheel& Wheel, bool bFront) const;
 	virtual FVector GetWheelRestingPosition(const FChaosWheelSetup& WheelSetup) override;
 	virtual TUniquePtr<Chaos::FSimpleWheeledVehicle> CreatePhysicsVehicle() override;
 

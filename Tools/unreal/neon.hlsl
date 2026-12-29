@@ -86,9 +86,9 @@ struct NeonLibrary
 	// a, b: T_Noise at wide(p) and fine(p). grain: height of the surface, 0 to 1. curb: meters to the curb, where the water collects.
 	float2 water(float4 a, float4 b, float grain, float curb, float wet)
 	{
-		float low = a.r * 0.72 + b.g * 0.28 + 0.10 * saturate(curb / 3) - 0.40 * exp(-max(curb, 0) * 2.6);
-		float depth = lerp(-0.35, 0.34, wet) - low + (0.5 - grain) * 0.07;
-		return float2(smoothstep(-0.02, 0.10, depth), saturate(wet * (0.88 + depth * 0.8)));
+		float low = a.r * 0.72 + b.g * 0.28 + 0.03 * saturate(curb / 3) - 0.40 * exp(-max(curb, 0) * 2.6);
+		float depth = lerp(-0.35, 0.40, wet) - low + (0.5 - grain) * 0.07;
+		return float2(smoothstep(-0.02, 0.10, depth), saturate(wet * (1.12 + depth * 0.5)));
 	}
 
 	// Water reflects more in this city than in the real world, because that is what makes the neon shine. Metal is the only way to tell Unreal:

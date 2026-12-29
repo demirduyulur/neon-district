@@ -264,6 +264,7 @@ private:
 			else if (Part == TEXT("mouse")) { co_await Mouse(); }
 			else if (Part == TEXT("car")) { co_await Cars(); }
 			else if (Part == TEXT("look")) { co_await Looks(); }
+			else if (Part == TEXT("jump")) { co_await Jumps(); }
 			else if (Part == TEXT("title")) { co_await Title(); }
 			else if (Part == TEXT("city")) { co_await City(); }
 			else if (Part == TEXT("flow")) { co_await Flow(); }
@@ -701,6 +702,51 @@ private:
 			co_await Wait(1);
 			co_await Picture(FString(TEXT("09_")) + Name);
 		}
+	}
+
+	/** The jump from the side: standing, jogging and sprinting, without other people in the picture */
+	FScript Jumps()
+	{
+		const FTransform Fox = GetPlace(TEXT("FoxStatue"));
+		const FVector From = Fox.GetLocation() + Fox.Rotator().Vector() * 500;
+		for (TActorIterator<AActor> It(World); It; ++It)
+		{
+			if (It->GetClass()->GetName().Contains(TEXT("Crowd"))) { It->SetActorHiddenInGame(true); }
+		}
+		ACameraActor* Side = World->SpawnActor<ACameraActor>(From, FRotator(-2, -90, 0));
+		Side->GetCameraComponent()->SetFieldOfView(60);
+		USpotLightComponent* Lamp = NewObject<USpotLightComponent>(Side);
+		Lamp->SetIntensityUnits(ELightUnits::Candelas);
+		Lamp->SetIntensity(60);
+		Lamp->SetOuterConeAngle(50);
+		Lamp->SetAttenuationRadius(2000);
+		Lamp->SetupAttachment(Side->GetRootComponent());
+		Lamp->RegisterComponent();
+		Controller->SetViewTarget(Side);
+		for (int32 Pace = 0; Pace < 3; ++Pace)
+		{
+			ReleaseAll();
+			Player->MoveTo(FTransform(FRotator::ZeroRotator, From));
+			co_await Wait(1);
+			if (Pace > 0) { Press(EKeys::W); }
+			if (Pace > 1) { Press(EKeys::LeftShift); }
+			co_await Wait(Pace > 0 ? 1.2 : 0.2);
+			const double Level = Player->GetFeet().Z;
+			Press(EKeys::SpaceBar);
+			for (int32 Shot = 0; Shot < 8; ++Shot)
+			{
+				for (int32 Frame = 0; Frame < 6; ++Frame)
+				{
+					Side->SetActorLocation(FVector(Player->GetFeet().X, Player->GetFeet().Y + 430, Level + 130));
+					co_await NextFrame();
+				}
+				co_await Picture(FString::Printf(TEXT("jump_%d_%d"), Pace, Shot));
+			}
+			Release(EKeys::SpaceBar);
+		}
+		ReleaseAll();
+		Controller->SetViewTarget(Player);
+		Side->Destroy();
 	}
 
 	/** Runs along sidewalks everywhere in the city and notes where the player gets stuck or the camera jumps. */

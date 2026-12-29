@@ -15,6 +15,14 @@ struct FNeonBend
 	/** 0 to 1: the hands go to this place in the world, for example on top of a rail. */
 	float Reach = 0;
 	FVector Hands = FVector::ZeroVector;
+	/** 0 to 1: how much the pose of a jump replaces the usual animation */
+	float Air = 0;
+	/** -1 pushing off, 0 the highest point, 1 just before landing */
+	float Flight = 0;
+	/** 0 jumping on the spot, 1 a long stride */
+	float Stride = 0;
+	/** Seconds in the air. Whoever falls for long rows with the arms. */
+	float AirSeconds = 0;
 };
 
 /**
@@ -35,6 +43,11 @@ public:
 	virtual void FinalizeBoneTransform() override;
 
 private:
+	void Jump(TArray<FTransform>& Bones);
+
+	/** The foot that was in front when the jump began goes first. */
+	bool bLeftLeads = false;
+	bool bInJump = false;
 	enum EJoint : uint8
 	{
 		Pelvis,

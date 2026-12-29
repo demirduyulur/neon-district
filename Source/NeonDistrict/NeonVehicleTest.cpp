@@ -128,13 +128,6 @@ private:
 			{
 				Write(FString::Printf(TEXT("  standing: height %.2f cm, moves %.3f cm, moved away %.2f cm, leans %.2f degrees, rpm share %.2f"),
 					At.Z, Most - Least, FVector::Dist2D(At, StartAt), Lean, Car->GetRpmShare()));
-				for (int32 Wheel = 0; Wheel < 4; ++Wheel)
-				{
-					const FWheelStatus& State = Car->GetMovement()->GetWheelState(Wheel);
-					const UChaosVehicleWheel* Part = Car->GetMovement()->Wheels[Wheel];
-					Write(FString::Printf(TEXT("  DEBUG wheel %d contact %d length %.2f force %.0f offset %.2f radius %.1f raise %.1f drop %.1f rate %.0f rest %s mass %.0f"), Wheel, State.bInContact, State.NormalizedSuspensionLength, State.SpringForce,
-						Part->GetSuspensionOffset(), Part->WheelRadius, Part->SuspensionMaxRaise, Part->SuspensionMaxDrop, Part->SpringRate, *Car->GetMovement()->WheelSetups[Wheel].AdditionalOffset.ToString(), Car->GetBody()->GetMass()));
-				}
 				return true;
 			}
 			return false;

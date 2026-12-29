@@ -204,15 +204,23 @@ public:
 
 	virtual void UpdateSimulation(float DeltaTime, const FChaosVehicleAsyncInput& InputData, Chaos::FRigidBodyHandle_Internal* Handle) override
 	{
+		// The first gear sometimes doesn't arrive from the game's side. Then the car would only rev in neutral.
+		if (PVehicle && PVehicle->HasTransmission() && InputData.PhysicsInputs.NetworkInputs.VehicleInputs.ThrottleInput > 0.02f && PVehicle->GetTransmission().GetTargetGear() == 0)
+		{
+			PVehicle->GetTransmission().SetGear(1, true);
+		}
 		UChaosWheeledVehicleSimulation::UpdateSimulation(DeltaTime, InputData, Handle);
 		if (Handle && PVehicle)
 		{
-			Assist();
+			Assist(InputData.PhysicsInputs.NetworkInputs.VehicleInputs);
 		}
 	}
 
+	TArray<TUniquePtr<Chaos::FSimpleWheelConfig>> WheelNumbers;
+	TArray<TUniquePtr<Chaos::FSimpleSuspensionConfig>> SpringNumbers;
+
 private:
-	void Assist()
+	void Assist(const FControlInputs& Inputs)
 	{
 		const FVector Up = VehicleState.VehicleUpAxis;
 		const FVector Spin = VehicleState.VehicleWorldAngularVelocity;
@@ -241,7 +249,7 @@ private:
 		const double Turning = Spin | Up;
 		const double Angle = FMath::DegreesToRadians(PVehicle->Wheels[0].GetSteeringAngle() + PVehicle->Wheels[1].GetSteeringAngle()) / 2;
 		const double Sliding = FMath::Atan2(Sideways, FMath::Max(FMath::Abs(Forward), 1.0));
-		const bool bHandbrake = VehicleInputs.HandbrakeInput > 0.3f;
+		const bool bHandbrake = Inputs.HandbrakeInput > 0.3f;
 		const double SpeedShare = FMath::Clamp((Speed - 150) / 900, 0.0, 1.0);
 
 		double Turn = 0;
@@ -249,7 +257,7 @@ private:
 		{
 			// The handbrake throws the tail out, but never into a full spin.
 			const double Room = FMath::Clamp(1 - FMath::Abs(Sliding) / 0.95, 0.0, 1.0);
-			Turn = VehicleInputs.SteeringInput * DriftTurn * SpeedShare * Room - Turning * 0.7;
+			Turn = Inputs.SteeringInput * DriftTurn * SpeedShare * Room - Turning * 0.7;
 		}
 		else
 		{
@@ -258,15 +266,15 @@ private:
 			const double Wanted = FMath::Clamp(Forward / WheelBase * FMath::Tan(Angle), -Limit, Limit);
 			// While the car slides, the driver may hold the slide with gas and steering, so the help gets weaker.
 			const double Slide = FMath::Clamp(FMath::Abs(Sliding) / 0.35, 0.0, 1.0);
-			Turn = (Wanted - Turning) * Stability * FMath::Lerp(6.0, 2.2, Slide) * SpeedShare;
+			Turn = (Wanted - Turning) * (0.35 + 1.3 * Stability) * FMath::Lerp(6.0, 2.2, Slide) * SpeedShare;
 			// More than about 50 degrees would end in a spin.
 			const double TooFar = FMath::Abs(Sliding) - 0.85;
 			if (TooFar > 0)
 			{
-				Turn += FMath::Sign(Sliding) * TooFar * 14 * SpeedShare;
+				Turn += FMath::Sign(Sliding) * TooFar * 32 * SpeedShare;
 			}
 		}
-		AddTorqueInRadians(Up * FMath::Clamp(Turn, -9.0, 9.0), true, true);
+		AddTorqueInRadians(Up * FMath::Clamp(Turn, -14.0, 14.0), true, true);
 	}
 
 	double WheelBase;
@@ -299,7 +307,7 @@ void UNeonVehicleMovement::Configure(const FNeonVehicleKind& NewKind)
 	ChassisHeight = Size.Z;
 	DragCoefficient = Kind.Drag;
 	DownforceCoefficient = Kind.Downforce;
-	SleepThreshold = 12;
+	SleepThreshold = 0; // A sleeping car doesn't notice the gas pedal.
 
 	EngineSetup.MaxTorque = Kind.Torque;
 	EngineSetup.MaxRPM = Kind.MaxRpm;
@@ -375,39 +383,69 @@ void UNeonVehicleMovement::CreateWheels()
 	Super::CreateWheels();
 	for (int32 Index = 0; Index < Wheels.Num(); ++Index)
 	{
-		UChaosVehicleWheel& Wheel = *Wheels[Index];
-		const bool bFront = Index < 2;
-		Wheel.AxleType = bFront ? EAxleType::Front : EAxleType::Rear;
-		Wheel.WheelRadius = bFront ? Kind.FrontWheelAt.Z : Kind.RearWheelAt.Z;
-		Wheel.WheelWidth = 22;
-		Wheel.WheelMass = 20;
-		Wheel.bAffectedBySteering = bFront;
-		Wheel.MaxSteerAngle = bFront ? Kind.Steering : 0;
-		Wheel.bAffectedByBrake = true;
-		Wheel.bAffectedByHandbrake = !bFront;
-		Wheel.bAffectedByEngine = bFront ? Kind.RearDrive < 1 : Kind.RearDrive > 0;
-		Wheel.bABSEnabled = true;
-		Wheel.bTractionControlEnabled = false;
-		Wheel.MaxWheelspinRotation = 45;
-		Wheel.CorneringStiffness = 1000;
-		Wheel.FrictionForceMultiplier = bFront ? Kind.FrontGrip : Kind.RearGrip;
-		Wheel.SideSlipModifier = bFront ? 0.9f : Kind.SlideGrip;
-		Wheel.MaxBrakeTorque = Kind.Brakes * (bFront ? 1.0f : 0.65f);
-		Wheel.MaxHandBrakeTorque = Kind.Brakes * 1.5f;
-		Wheel.SpringRate = Kind.Spring;
-		Wheel.SpringPreload = Kind.Spring * 0.3f;
-		Wheel.SuspensionDampingRatio = Kind.Damping;
-		Wheel.SuspensionMaxRaise = Kind.Travel;
-		Wheel.SuspensionMaxDrop = Kind.Travel;
-		Wheel.SuspensionSmoothing = 0;
-		Wheel.WheelLoadRatio = 0.5f;
-		Wheel.RollbarScaling = 0.5f;
-		// A ball instead of a thin ray climbs curbs softly.
-		Wheel.SweepShape = ESweepShape::Spherecast;
-		Wheel.SweepType = ESweepType::ComplexSweep;
-		if (FParse::Param(FCommandLine::Get(), TEXT("NeonRay"))) { Wheel.SweepShape = ESweepShape::Raycast; }
-		if (FParse::Param(FCommandLine::Get(), TEXT("NeonSimple"))) { Wheel.SweepType = ESweepType::SimpleSweep; }
+		ConfigureWheel(*Wheels[Index], Index < 2);
 	}
+}
+
+void UNeonVehicleMovement::SetupVehicle(TUniquePtr<Chaos::FSimpleWheeledVehicle>& PVehicle)
+{
+	Super::SetupVehicle(PVehicle);
+
+	// Unreal gives the physics the standard numbers of the wheel's class, so all kinds of cars would drive on the same wheels without an engine.
+	// These here belong to this car and live as long as its simulation.
+	FNeonVehicleSimulation& Simulation = static_cast<FNeonVehicleSimulation&>(*VehicleSimulationPT);
+	UChaosVehicleWheel* Template = NewObject<UChaosVehicleWheel>(GetTransientPackage());
+	const float RearShare = FMath::Clamp(Kind.RearDrive, 0.0f, 1.0f);
+	PVehicle->NumDrivenWheels = 0;
+	for (int32 Index = 0; Index < PVehicle->Wheels.Num(); ++Index)
+	{
+		const bool bFront = Index < 2;
+		ConfigureWheel(*Template, bFront);
+		Chaos::FSimpleWheelConfig& Wheel = *Simulation.WheelNumbers.Add_GetRef(MakeUnique<Chaos::FSimpleWheelConfig>(Template->GetPhysicsWheelConfig()));
+		Wheel.TorqueRatio = (bFront ? 1 - RearShare : RearShare) / 2;
+		Wheel.EngineEnabled = Wheel.TorqueRatio > 0;
+		PVehicle->Wheels[Index] = Chaos::FSimpleWheelSim(&Wheel);
+		PVehicle->NumDrivenWheels += Wheel.EngineEnabled ? 1 : 0;
+
+		const FVector Place = PVehicle->Suspension[Index].GetLocalRestingPosition();
+		Chaos::FSimpleSuspensionConfig& Spring = *Simulation.SpringNumbers.Add_GetRef(MakeUnique<Chaos::FSimpleSuspensionConfig>(Template->GetPhysicsSuspensionConfig()));
+		PVehicle->Suspension[Index] = Chaos::FSimpleSuspensionSim(&Spring);
+		PVehicle->Suspension[Index].SetLocalRestingPosition(Place);
+		PVehicle->Suspension[Index].SetSpringIndex(Index);
+	}
+	SetupSuspension(PVehicle);
+}
+
+void UNeonVehicleMovement::ConfigureWheel(UChaosVehicleWheel& Wheel, bool bFront) const
+{
+	Wheel.AxleType = bFront ? EAxleType::Front : EAxleType::Rear;
+	Wheel.WheelRadius = bFront ? Kind.FrontWheelAt.Z : Kind.RearWheelAt.Z;
+	Wheel.WheelWidth = 22;
+	Wheel.WheelMass = 20;
+	Wheel.bAffectedBySteering = bFront;
+	Wheel.MaxSteerAngle = bFront ? Kind.Steering : 0;
+	Wheel.bAffectedByBrake = true;
+	Wheel.bAffectedByHandbrake = !bFront;
+	Wheel.bAffectedByEngine = bFront ? Kind.RearDrive < 1 : Kind.RearDrive > 0;
+	Wheel.bABSEnabled = true;
+	Wheel.bTractionControlEnabled = true;
+	Wheel.MaxWheelspinRotation = 45;
+	Wheel.CorneringStiffness = 1000;
+	Wheel.FrictionForceMultiplier = bFront ? Kind.FrontGrip : Kind.RearGrip;
+	Wheel.SideSlipModifier = bFront ? 0.9f : Kind.SlideGrip;
+	Wheel.MaxBrakeTorque = Kind.Brakes * (bFront ? 1.0f : 0.65f);
+	Wheel.MaxHandBrakeTorque = Kind.Brakes * 1.5f;
+	Wheel.SpringRate = Kind.Spring;
+	Wheel.SpringPreload = Kind.Spring * 0.3f;
+	Wheel.SuspensionDampingRatio = Kind.Damping;
+	Wheel.SuspensionMaxRaise = Kind.Travel;
+	Wheel.SuspensionMaxDrop = Kind.Travel;
+	Wheel.SuspensionSmoothing = 0;
+	Wheel.WheelLoadRatio = 0.5f;
+	Wheel.RollbarScaling = 0.5f;
+	// A ball instead of a thin ray climbs curbs softly.
+	Wheel.SweepShape = ESweepShape::Spherecast;
+	Wheel.SweepType = ESweepType::ComplexSweep;
 }
 
 FVector UNeonVehicleMovement::GetWheelRestingPosition(const FChaosWheelSetup& WheelSetup)
@@ -771,6 +809,10 @@ void ANeonVehicle::ApplyControls(float DeltaSeconds)
 	else if (!bReversing && Gear <= 0 && !bWantsBack)
 	{
 		Movement->SetTargetGear(1, true);
+	}
+	if (Gas > 0.02f)
+	{
+		Look.Body->WakeAllRigidBodies();
 	}
 	Movement->SetThrottleInput(Gas);
 	Movement->SetBrakeInput(Stop);

@@ -758,10 +758,14 @@ void ANeonCharacter::UpdateBody(float DeltaSeconds)
 	}
 	else if (bInAir)
 	{
-		// A jump pulls the legs up a little, a long fall stretches them.
-		Goal.Squat = FMath::GetMappedRangeValueClamped(FVector2f(-900, 300), FVector2f(0.12f, 0.42f), static_cast<float>(Speed.Z));
-		Goal.Bow = 10;
-		Quick = 11;
+		// Stepping down a curb is no jump: the pose grows with the time in the air.
+		const float Push = FMath::Sqrt(2 * -Walk->GetGravityZ() * GetTuning().JumpHeight);
+		const float Rise = static_cast<float>(Speed.Z) / Push;
+		Goal.Air = Bend.AirSeconds > 0.09f || Rise > 0.3f ? 1 : 0;
+		Goal.Bow = FMath::Lerp(5.0f, 15.0f, 1 - FMath::Clamp(FMath::Abs(Rise), 0.0f, 1.0f)) + 3 * Hurry;
+		Quick = 12;
+		Bend.Flight = FMath::Clamp(-Rise, -1.0f, 1.0f);
+		Bend.Stride = FMath::FInterpTo(Bend.Stride, FMath::GetMappedRangeValueClamped(FVector2f(120, 380), FVector2f(0, 1), static_cast<float>(Speed.Size2D())), DeltaSeconds, Bend.Air < 0.1f ? 60.0f : 6.0f);
 	}
 	else
 	{
@@ -775,6 +779,8 @@ void ANeonCharacter::UpdateBody(float DeltaSeconds)
 		Goal.Bow = FMath::Max(Goal.Bow, Squat * 24);
 		Quick = FMath::Max(Quick, Squat * 26);
 	}
+	Bend.AirSeconds = bInAir ? Bend.AirSeconds + DeltaSeconds : 0;
+	Bend.Air = FMath::FInterpTo(Bend.Air, Goal.Air, DeltaSeconds, Goal.Air > Bend.Air ? 18.0f : 15.0f);
 	Bend.Squat = FMath::FInterpTo(Bend.Squat, Goal.Squat, DeltaSeconds, Quick);
 	Bend.Bow = FMath::FInterpTo(Bend.Bow, Goal.Bow, DeltaSeconds, Quick);
 	Bend.Reach = FMath::FInterpTo(Bend.Reach, Goal.Reach, DeltaSeconds, Goal.Reach > Bend.Reach ? 24.0f : 12.0f);

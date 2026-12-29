@@ -73,10 +73,58 @@ void UNeonBody::PutLimb(TArray<FTransform>& Bones, EJoint Upper, EJoint Lower, E
 	Turn(Bones, Lower, FQuat::FindBetweenVectors(Bones[Joints[End]].GetLocation() - Joint, From + Way * Distance - Joint));
 }
 
+void UNeonBody::Jump(TArray<FTransform>& Bones)
+{
+	if (!bInJump)
+	{
+		bInJump = true;
+		bLeftLeads = Bones[Joints[LeftFoot]].GetLocation().X > Bones[Joints[RightFoot]].GetLocation().X;
+	}
+	const double Share = Bend.Air;
+	const double Size = HipHeight / 90;
+	// Three key poses: pushing off, the highest point, reaching for the ground
+	const auto Along = [this](const FVector& Push, const FVector& Top, const FVector& Ground)
+	{
+		const double Half = FMath::SmoothStep(0.0, 1.0, static_cast<double>(FMath::Min(FMath::Abs(Bend.Flight), 1.0f)));
+		return FMath::Lerp(Top, Bend.Flight < 0 ? Push : Ground, Half);
+	};
+	const auto Mix = [this](const FVector& Spot, const FVector& Stride) { return FMath::Lerp(Spot, Stride, static_cast<double>(Bend.Stride)); };
+
+	for (const bool bLeft : {true, false})
+	{
+		const bool bLeads = bLeft == bLeftLeads;
+		const double Out = bLeft ? -1 : 1;
+		// Feet, seen from the hip joint
+		const FVector Spot = bLeads ? Along({-4, 1, -88}, {17, 3, -58}, {13, 4, -82}) : Along({-10, 1, -86}, {-9, 3, -60}, {2, 4, -80});
+		const FVector Stride = bLeads ? Along({26, 1, -60}, {41, 2, -56}, {27, 2, -82}) : Along({-37, 1, -76}, {-46, 2, -46}, {-17, 2, -66});
+		const EJoint Thigh = bLeft ? LeftThigh : RightThigh;
+		const EJoint Foot = bLeft ? LeftFoot : RightFoot;
+		const FQuat Before = Bones[Joints[Foot]].GetRotation();
+		const FVector Goal = Bones[Joints[Thigh]].GetLocation() + Mix(Spot, Stride) * FVector(Size, Out * Size, Size);
+		PutLimb(Bones, Thigh, bLeft ? LeftCalf : RightCalf, Foot, FMath::Lerp(Bones[Joints[Foot]].GetLocation(), Goal, Share), FVector(1, Out * 0.12, 0.15));
+		// The toes push off, hang down behind, and come up before the ground.
+		const double Toes = Mix(Along({-38, 0, 0}, {-20, 0, 0}, {4, 0, 0}), bLeads ? Along({-14, 0, 0}, {-4, 0, 0}, {12, 0, 0}) : Along({-48, 0, 0}, {-62, 0, 0}, {-34, 0, 0})).X;
+		const FQuat After = FRotator(Toes, 0, 0).Quaternion() * Before;
+		Turn(Bones, Foot, FQuat::Slerp(Bones[Joints[Foot]].GetRotation(), After, Share) * Bones[Joints[Foot]].GetRotation().Inverse());
+
+		// Hands, seen from the shoulder. In a stride the arm swings against the leg of its side.
+		const FVector SpotHand = Along({27, 7, 12}, {21, 24, -16}, {25, 23, -29});
+		const FVector StrideHand = bLeads ? Along({-20, 12, -36}, {-31, 20, -24}, {-6, 26, -34}) : Along({32, 1, -4}, {35, 6, -9}, {29, 18, -23});
+		const double Row = FMath::Clamp((Bend.AirSeconds - 0.8) * 2, 0.0, 1.0);
+		const double Round = Bend.AirSeconds * 9 + (bLeft ? PI : 0);
+		const FVector Fall(18 * FMath::Cos(Round), 30, 6 + 18 * FMath::Sin(Round));
+		const EJoint Arm = bLeft ? LeftUpperArm : RightUpperArm;
+		const EJoint Hand = bLeft ? LeftHand : RightHand;
+		const FVector HandGoal = Bones[Joints[Arm]].GetLocation() + FMath::Lerp(Mix(SpotHand, StrideHand), Fall, Row) * FVector(Size, Out * Size, Size);
+		PutLimb(Bones, Arm, bLeft ? LeftForearm : RightForearm, Hand, FMath::Lerp(Bones[Joints[Hand]].GetLocation(), HandGoal, Share), FVector(-0.55, Out * 0.55, -0.6));
+	}
+}
+
 void UNeonBody::FinalizeBoneTransform()
 {
 	TArray<FTransform>& Bones = GetEditableComponentSpaceTransforms();
-	if ((Bend.Squat > 0.005f || FMath::Abs(Bend.Bow) > 0.2f || Bend.Reach > 0.005f) && FindJoints() && Bones.Num() == MovedBy.Num())
+	bInJump &= Bend.Air > 0.005f;
+	if ((Bend.Squat > 0.005f || FMath::Abs(Bend.Bow) > 0.2f || Bend.Reach > 0.005f || Bend.Air > 0.005f) && FindJoints() && Bones.Num() == MovedBy.Num())
 	{
 		const FTransform Feet[2] = {Bones[Joints[LeftFoot]], Bones[Joints[RightFoot]]};
 
@@ -99,6 +147,10 @@ void UNeonBody::FinalizeBoneTransform()
 		Turn(Bones, LeftFoot, Feet[0].GetRotation() * Bones[Joints[LeftFoot]].GetRotation().Inverse());
 		Turn(Bones, RightFoot, Feet[1].GetRotation() * Bones[Joints[RightFoot]].GetRotation().Inverse());
 
+		if (Bend.Air > 0.005f)
+		{
+			Jump(Bones);
+		}
 		if (Bend.Reach > 0.005f)
 		{
 			const FVector Goal = GetComponentTransform().InverseTransformPosition(Bend.Hands);
