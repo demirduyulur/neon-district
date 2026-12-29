@@ -2,22 +2,24 @@
 # Builds and packages the game, then benchmarks it: every screen mode flies the route three times and
 # the flight with the middle 1% low counts. Installs nothing and leaves the files in Git alone.
 #
-# Usage: bash Tools/bench.sh [--modes "1080p 4K"] [--runs N] [--soak] [--no-build] [--engine DIR]
-#   --modes     screen modes to measure (default: both)
-#   --runs      flights per mode (default: 3)
-#   --soak      leak test instead: one flight of 30 minutes in the 1080p mode
-#   --no-build  measure the app from last time again
-#   --engine    Unreal Engine folder (default: the newest one of the version named in the .uproject file)
+# Usage: bash Tools/bench.sh [--modes "1080p 4K"] [--runs N] [--soak] [--no-build | --build-only] [--engine DIR]
+#   --modes       screen modes to measure (default: both)
+#   --runs        flights per mode (default: 3)
+#   --soak        leak test instead: one flight of 30 minutes in the 1080p mode
+#   --no-build    measure the app from last time again
+#   --build-only  build and package, but measure nothing
+#   --engine      Unreal Engine folder (default: the newest one of the version named in the .uproject file)
 set -u
 if [ "$(uname -s)" != Darwin ]; then echo "Run this on the Mac you build and play on."; exit 2; fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 . "$root/stage0/common.sh"
 
-modes='1080p 4K' flights=3 minutes='' build=yes engine=''
+modes='1080p 4K' flights=3 minutes='' build=yes measure=yes engine=''
 while [ $# -gt 0 ]; do
   case $1 in
     --soak) modes=1080p flights=1 minutes=30 ;;
     --no-build) build=no ;;
+    --build-only) measure=no ;;
     --modes | --runs | --engine)
       [ $# -ge 2 ] || die "$1 needs a value."
       case $1 in --modes) modes=$2 ;; --runs) flights=$2 ;; --engine) engine=${2%/} ;; esac
@@ -28,6 +30,7 @@ while [ $# -gt 0 ]; do
 done
 case $flights in '' | 0* | *[!0-9]*) die "--runs needs a number, such as 3." ;; esac
 case $engine in '' | /*) ;; *) engine="$PWD/$engine" ;; esac
+if [ $build$measure = nono ]; then die "--no-build and --build-only together leave nothing to do."; fi
 
 project="$root/NeonDistrict.uproject"
 config="$root/Config/DefaultGame.ini"
@@ -38,7 +41,7 @@ require_unsynced "$root" "Move the project to another folder, such as ~/UnrealPr
 if [ "$(pmset -g 2>/dev/null | awk '/lowpowermode/ { print $2; exit }')" = 1 ]; then
   die "Low Power Mode is on, which slows the game down." "Turn it off in System Settings > Energy."
 fi
-if pgrep UnrealEditor >/dev/null; then
+if pgrep 'UnrealEditor($|-)' >/dev/null; then # not UnrealEditorServices, a small helper of the Epic launcher
   die "The Unreal Editor is open. It takes memory and GPU time away from the game." "Close it, then start this again."
 fi
 
@@ -50,9 +53,12 @@ for mode in $modes; do
   pixels=$(sed -n "s/^+Modes=(Name=\"$mode\",Width=\([0-9]*\),.*/\1/p" "$config")
   [ -n "$pixels" ] || die "The game has no $mode mode. Its modes are in Config/DefaultGame.ini."
   if [ "${width:-$pixels}" -ge "$pixels" ]; then fitting="$fitting $mode" planned=$((planned + flights))
-  else skipped="$mode: not measured. This screen is only $width pixels wide, and the mode needs $pixels."; fi
+  else skipped="$skipped$mode: not measured. This screen is only $width pixels wide, and the mode needs $pixels."$'\n'; fi
 done
-[ -n "$fitting" ] || die "$skipped"
+skipped=${skipped%$'\n'}
+if [ -z "$fitting" ] && [ $measure = yes ]; then
+  die "$skipped" "If the screen stands upright, turn it: System Settings > Displays > Rotation. To only build: --build-only"
+fi
 
 if [ "$build" = yes ]; then
   version=$(json_value "$project" EngineAssociation)
@@ -77,6 +83,9 @@ say "$(sysctl -n machdep.cpu.brand_string) with $(mem_gb) GB, macOS $(sw_vers -p
 say "$built"
 echo
 
+caffeinate -di -t 10800 & # keeps the Mac awake and the screen on, for three hours at most
+helper=$!
+
 # The editor's exit code is 0 even after a Python error, so only the script's last line counts.
 street_done() { grep -qs TEST_STREET_DONE "$logs/street.log" "$logs/editor.log"; }
 make_street() {
@@ -99,6 +108,12 @@ if [ "$build" = yes ]; then
   rm -rf "$packaged"
   package_app "$engine" "$project" Shipping "$packaged" "$logs/package.log"
   echo "$built" >"$packaged/built.txt"
+fi
+if [ $measure = no ]; then
+  echo
+  echo "Built, not measured: $app"
+  echo "To measure it: bash Tools/bench.sh --no-build"
+  exit 0
 fi
 
 # --- Fly
@@ -123,8 +138,6 @@ fly() { # mode, number of the flight
   say "$(printf '%-7s %-6s %8s %8s %8s ms %6s ms %6s GB' "$1" "$2" "$(field "$line" average)" "$(field "$line" low)" "$(field "$line" worst_ms)" "$(field "$line" gpu_ms)" "$(field "$line" memory_gb)")"
 }
 
-caffeinate -di -t 10800 & # keeps the screen on, for three hours at most
-helper=$!
 export LC_ALL=C # so everything writes 3.5, also on a Mac that would write 3,5
 echo
 echo "Flying. Leave the Mac alone for about $((planned * (1 + ${minutes:-0}))) minutes."

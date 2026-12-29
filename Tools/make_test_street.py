@@ -70,9 +70,14 @@ def make_surfaces():
     for name, (rgb, rough, strength) in SURFACES.items():
         instance = require(tools.create_asset(f"MI_{name}", FOLDER, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()), "create a material")
         edit.set_material_instance_parent(instance, material)
-        require(edit.set_material_instance_vector_parameter_value(instance, "Color", unreal.LinearColor(*rgb)), "set a color")
-        require(edit.set_material_instance_scalar_parameter_value(instance, "Roughness", rough), "set a roughness")
-        require(edit.set_material_instance_scalar_parameter_value(instance, "Glow", strength), "set a glow")
+        # In 5.8 these three return False even when they work, so read the values back instead.
+        edit.set_material_instance_vector_parameter_value(instance, "Color", unreal.LinearColor(*rgb))
+        edit.set_material_instance_scalar_parameter_value(instance, "Roughness", rough)
+        edit.set_material_instance_scalar_parameter_value(instance, "Glow", strength)
+        paint = edit.get_material_instance_vector_parameter_value(instance, "Color")
+        got = (paint.r, paint.g, paint.b, edit.get_material_instance_scalar_parameter_value(instance, "Roughness"),
+               edit.get_material_instance_scalar_parameter_value(instance, "Glow"))
+        require(all(abs(a - b) < 0.001 for a, b in zip(got, (*rgb, rough, strength))), f"set up the surface {name}")
         surfaces[name] = instance
     return surfaces
 
