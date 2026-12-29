@@ -48,6 +48,7 @@ fi
 displays=$(system_profiler SPDisplaysDataType 2>/dev/null)
 width=$(printf '%s\n' "$displays" | screen_width)
 rates=$(printf '%s\n' "$displays" | screen_rates)
+whole_rates=" $(printf '%s\n' "$rates" | awk '{ printf "%.0f ", $1 }')"
 fitting='' skipped='' planned=0
 for mode in $modes; do
   pixels=$(sed -n "s/^+Modes=(Name=\"$mode\",Width=\([0-9]*\),.*/\1/p" "$config")
@@ -120,10 +121,13 @@ fi
 field() { printf '%s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p"; } # result line, name -> value
 
 fly() { # mode, number of the flight
-  local log="$logs/$1-$2.log" line
+  local log="$logs/$1-$2.log" line hz
   run_app $((${LAUNCH_LIMIT:-300} + ${minutes:-0} * 60)) "$app" -NeonBenchmark "-NeonMode=$1" ${minutes:+"-NeonMinutes=$minutes"} >"$log" 2>&1 ||
     die "Flight $2 in the $1 mode failed." "$(explain "$log")"
   line=$(grep -a '^NEON_BENCHMARK ' "$log" | tail -1)
+  if grep -qa '^NEON_STOPPED' "$log"; then
+    die "Somebody closed the game during flight $2, for example with Esc." "Start this again with --no-build, and leave the Mac alone until it's done."
+  fi
   [ -n "$line" ] || die "The game quit without a result." "Full log: $log"
   if [ "$(field "$line" config)" != Shipping ]; then die "This is a $(field "$line" config) app. Only Shipping counts."; fi
   if [ "$(field "$line" mode)" != "$1" ]; then die "The packaged app has no $1 mode." "Start this again without --no-build."; fi
@@ -133,6 +137,10 @@ fly() { # mode, number of the flight
       echo "The app's Info.plist doesn't set NSHighResolutionCapable to true. Without it, macOS can halve the resolution."
     fi
     die "The picture was $(field "$line" width) x $(field "$line" height), rendered at $(field "$line" percent)%, or the camera left the route. The numbers don't count." "Full log: $log"
+  fi
+  hz=$(field "$line" screen_hz)
+  if [ -n "$rates" ] && [ "${whole_rates#* "$hz" }" = "$whole_rates" ]; then
+    die "The game switched the screen to $hz Hz, so most of its frames never showed. The desktop runs at:$whole_rates" "Full log: $log"
   fi
   printf '%s\n' "$line" >>"$logs/flights.txt"
   say "$(printf '%-7s %-6s %8s %8s %8s ms %6s ms %6s GB' "$1" "$2" "$(field "$line" average)" "$(field "$line" low)" "$(field "$line" worst_ms)" "$(field "$line" gpu_ms)" "$(field "$line" memory_gb)")"
@@ -187,6 +195,7 @@ say ""
 say "$(printf '%-7s %-8s %13s %13s %11s %13s' Mode Result '1% low' Average Worst Memory)"
 for mode in $fitting; do judge "$mode"; done
 say "In brackets: the limit, or for the average the target. The flight with the middle 1% low counts, and the highest memory of all."
+say "Screen: $(field "$(head -1 "$logs/flights.txt")" screen_hz) Hz during the flights."
 if [ -n "$skipped" ]; then say "$skipped"; fi
 if [ -n "$notes" ]; then say "${notes%$'\n'}"; fi
 

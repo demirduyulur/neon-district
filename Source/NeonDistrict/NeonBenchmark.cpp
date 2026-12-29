@@ -14,9 +14,16 @@
 #include "Misc/Paths.h"
 #include "NeonFrameRecorder.h"
 #include "NeonGameMode.h"
+#include "NeonScreen.h"
 #include "NeonSettings.h"
+#include "UnrealClient.h"
 
 #include <cstdio>
+
+static FString GetShotsFolder()
+{
+	return FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("Shots"));
+}
 
 ANeonBenchmark::ANeonBenchmark()
 {
@@ -39,9 +46,21 @@ void ANeonBenchmark::BeginPlay()
 	float Minutes = 0;
 	const bool bTimed = FParse::Value(FCommandLine::Get(), TEXT("NeonMinutes="), Minutes);
 	SecondsToRecord = bTimed ? Minutes * 60 : Route->GetSplineLength() / Settings->RouteSpeed;
+	FParse::Value(FCommandLine::Get(), TEXT("NeonShots="), Shots);
 
 	MoveCamera(0);
 	GetWorld()->GetFirstPlayerController()->SetViewTargetWithBlend(this);
+}
+
+void ANeonBenchmark::EndPlay(const EEndPlayReason::Type Reason)
+{
+	// Esc, Cmd+Q or a closed window. Tells the scripts why there is no result.
+	if (Reason == EEndPlayReason::Quit)
+	{
+		std::printf("\nNEON_STOPPED\n");
+		std::fflush(stdout);
+	}
+	Super::EndPlay(Reason);
 }
 
 void ANeonBenchmark::Tick(float DeltaSeconds)
@@ -58,7 +77,14 @@ void ANeonBenchmark::Tick(float DeltaSeconds)
 	const double Seconds = Now - StartTime - Settings->WarmUpSeconds;
 	if (Seconds >= SecondsToRecord)
 	{
-		Finish();
+		if (Shots > 0)
+		{
+			ReportShots();
+		}
+		else
+		{
+			Finish();
+		}
 	}
 	else if (Seconds >= 0)
 	{
@@ -68,6 +94,12 @@ void ANeonBenchmark::Tick(float DeltaSeconds)
 			Recorder->StartRecording();
 		}
 		MoveCamera(Seconds * Settings->RouteSpeed);
+
+		// Evenly along the lap, the first one half a step in
+		if (ShotsTaken < Shots && Seconds >= SecondsToRecord * (ShotsTaken + 0.5) / Shots)
+		{
+			TakeShot();
+		}
 	}
 }
 
@@ -78,10 +110,26 @@ void ANeonBenchmark::MoveCamera(double Distance)
 		Route->GetRotationAtDistanceAlongSpline(InLap, ESplineCoordinateSpace::World));
 }
 
+void ANeonBenchmark::TakeShot()
+{
+	++ShotsTaken;
+	const FString Name = FString::Printf(TEXT("%s-%d.png"), *GetWorld()->GetAuthGameMode<ANeonGameMode>()->GetMode().Name, ShotsTaken);
+	FScreenshotRequest::RequestScreenshot(GetShotsFolder() / Name, false, false);
+}
+
+void ANeonBenchmark::ReportShots()
+{
+	GetGameInstance()->GetSubsystem<UNeonFrameRecorder>()->StopRecording();
+	// For Tools/shots.sh
+	std::printf("\nNEON_SHOTS taken=%d folder=%s\n", ShotsTaken, TCHAR_TO_UTF8(*GetShotsFolder()));
+	std::fflush(stdout);
+	End(FString::Printf(TEXT("%d pictures saved"), ShotsTaken), true);
+}
+
 void ANeonBenchmark::Finish()
 {
-	APlayerController* Player = GetWorld()->GetFirstPlayerController();
-	ANeonGameMode* GameMode = GetWorld()->GetAuthGameMode<ANeonGameMode>();
+	const APlayerController* Player = GetWorld()->GetFirstPlayerController();
+	const ANeonGameMode* GameMode = GetWorld()->GetAuthGameMode<ANeonGameMode>();
 	const FNeonMode& Mode = GameMode->GetMode();
 	const TArray<FNeonFrame> Frames = GetGameInstance()->GetSubsystem<UNeonFrameRecorder>()->StopRecording();
 
@@ -118,8 +166,8 @@ void ANeonBenchmark::Finish()
 	}
 
 	// For Tools/bench.sh. It uses printf because Shipping builds drop UE_LOG. The path comes last because it can contain spaces.
-	std::printf("\nNEON_BENCHMARK mode=%s config=%s width=%d height=%d percent=%.1f seconds=%.1f frames=%d average=%.1f average_target=%.0f low=%.1f low_limit=%.0f median_ms=%.2f worst_ms=%.1f gpu_ms=%.2f memory_start_gb=%.2f memory_gb=%.2f memory_limit_gb=%.0f fps_test=%s memory_test=%s picture_test=%s csv=%s\n",
-		TCHAR_TO_UTF8(*Mode.Name), TCHAR_TO_UTF8(UNeonFrameRecorder::GetBuildName()), Size.X, Size.Y, Percent, Seconds, Frames.Num(),
+	std::printf("\nNEON_BENCHMARK mode=%s config=%s width=%d height=%d percent=%.1f screen_hz=%d seconds=%.1f frames=%d average=%.1f average_target=%.0f low=%.1f low_limit=%.0f median_ms=%.2f worst_ms=%.1f gpu_ms=%.2f memory_start_gb=%.2f memory_gb=%.2f memory_limit_gb=%.0f fps_test=%s memory_test=%s picture_test=%s csv=%s\n",
+		TCHAR_TO_UTF8(*Mode.Name), TCHAR_TO_UTF8(UNeonFrameRecorder::GetBuildName()), Size.X, Size.Y, Percent, FNeonScreen::Read().Hz, Seconds, Frames.Num(),
 		Stats.AverageFps, Mode.TargetAverageFps, Stats.LowFps, Mode.MinLowFps, Stats.MedianMs, Stats.WorstMs, GpuMs / FMath::Max(Frames.Num(), 1),
 		FirstGB, PeakGB, MemoryLimitGB,
 		bFps ? "pass" : "fail", bMemory ? "pass" : "fail", bPicture ? "pass" : "fail", TCHAR_TO_UTF8(*Path));
@@ -128,7 +176,13 @@ void ANeonBenchmark::Finish()
 	const bool bPassed = bFps && bMemory && bPicture;
 	const FString Summary = FString::Printf(TEXT("Benchmark %s: %.0f fps, 1%% low %.0f fps, worst %.1f ms, %.1f GB"), bPassed ? TEXT("PASS") : TEXT("FAIL"),
 		Stats.AverageFps, Stats.LowFps, Stats.WorstMs, PeakGB);
+	End(Summary, bPassed);
+}
+
+void ANeonBenchmark::End(const FString& Summary, bool bPassed)
+{
+	APlayerController* Player = GetWorld()->GetFirstPlayerController();
 	Player->SetViewTargetWithBlend(Player->GetPawn());
-	GameMode->OnBenchmarkDone(Summary, bPassed);
+	GetWorld()->GetAuthGameMode<ANeonGameMode>()->OnBenchmarkDone(Summary, bPassed);
 	Destroy();
 }

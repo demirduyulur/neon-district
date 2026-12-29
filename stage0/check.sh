@@ -65,6 +65,9 @@ elif ver_ge "$xcode" 27; then
   row NOTE Xcode "$xcode: Epic recommends $EPIC_REC_XCODE and doesn't list 27." "Xcode 26 reportedly won't open on macOS 27, so 27 is the realistic choice there."
 elif ver_ge "$xcode" $EPIC_BAD_XCODE; then row NOTE Xcode "$xcode: newer than the $EPIC_REC_XCODE Epic recommends."
 else row OK Xcode "$xcode (Epic recommends $EPIC_REC_XCODE)"; fi
+if [ -n "$xcode" ] && [ "$selected_xcode" != "$devdir" ]; then
+  row NOTE Xcode "Not selected for the whole Mac. These scripts use it anyway, but the Unreal Editor" "won't open from Finder. To select it: sudo xcode-select -s $devdir"
+fi
 
 if [ -n "$xcode" ]; then
   if ! xcodebuild -license check >/dev/null 2>&1; then row FIX License "Xcode's license isn't accepted yet. To accept it:" "sudo xcodebuild -license accept"; fi

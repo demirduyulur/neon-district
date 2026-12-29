@@ -6,6 +6,7 @@
 #include "NeonGameMode.generated.h"
 
 class ANeonBenchmark;
+class FViewport;
 struct FNeonMode;
 
 /** Runs the screen modes and the benchmark. */
@@ -23,7 +24,10 @@ public:
 	const FNeonMode& GetMode() const;
 	void NextMode();
 
-	/** Reads what is really on screen. False if that isn't what the mode asked for. */
+	/** False if this screen is too small for every other mode. */
+	bool HasOtherMode() const { return FindNextMode() != ModeIndex; }
+
+	/** Reads the size that the upscaler delivers and the share it starts from. False if that isn't what the mode asked for. */
 	bool GetPicture(FIntPoint& OutSize, float& OutPercent) const;
 
 	void StartBenchmark();
@@ -35,6 +39,11 @@ public:
 	bool HasBenchmarkPassed() const { return bBenchmarkPassed; }
 
 private:
+	int32 FindNextMode() const;
+	void ApplyMode(bool bForBenchmark);
+	void OnViewportResized(FViewport* Viewport, uint32 Unused);
+	void StretchPicture() const;
+
 	int32 ModeIndex = 0;
 	TWeakObjectPtr<ANeonBenchmark> Benchmark;
 	FString BenchmarkSummary;

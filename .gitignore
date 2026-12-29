@@ -1,5 +1,7 @@
 # Unreal rebuilds these
 Binaries/
+Build/Mac/FileOpenOrder/
+Build/Mac/*.PackageVersionCounter
 DerivedDataCache/
 Intermediate/
 Packaged/
@@ -17,3 +19,4 @@ Content/TestStreet/
 # Of a benchmark, only the result goes into Git
 Benchmarks/*/*
 !Benchmarks/*/result.txt
+Screenshots/

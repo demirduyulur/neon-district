@@ -15,6 +15,7 @@ struct FNeonMode
 	UPROPERTY(EditAnywhere, Category = "Mode")
 	FString Name;
 
+	/** The upscaler delivers this many pixels. A screen with more pixels stretches them. */
 	UPROPERTY(EditAnywhere, Category = "Mode")
 	int32 Width = 0;
 

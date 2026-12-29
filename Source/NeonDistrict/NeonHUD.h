@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/HUD.h"
 #include "NeonFrameRecorder.h"
+#include "NeonScreen.h"
 
 #include "NeonHUD.generated.h"
 
@@ -21,4 +22,6 @@ private:
 	double NextRefresh = 0;
 	FNeonFrameStats Stats;
 	FNeonFrame Frame;
+	FNeonScreen Screen;
+	bool bHasOtherMode = false;
 };

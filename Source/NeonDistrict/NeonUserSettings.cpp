@@ -9,8 +9,10 @@ UNeonUserSettings* UNeonUserSettings::Get()
 
 void UNeonUserSettings::ApplyMode(const FNeonMode& NewMode, bool bForBenchmark)
 {
-	SetScreenResolution(FIntPoint(NewMode.Width, NewMode.Height));
-	SetFullscreenMode(EWindowMode::Fullscreen);
+	// The full screen of macOS, at the resolution and refresh rate of the desktop. Unreal's exclusive full screen switched
+	// a 180 Hz screen to 50 Hz, moved the picture down by the height of the menu bar and ended macOS's Game Mode.
+	SetFullscreenMode(EWindowMode::WindowedFullscreen);
+	SetScreenResolution(GetDesktopResolution());
 	SetResolutionScaleValueEx(NewMode.ScreenPercentage);
 	SetVSyncEnabled(false);
 	SetFrameRateLimit(bForBenchmark ? 0 : NewMode.FrameCap);

@@ -11,6 +11,7 @@ class USplineComponent;
 /**
  * Flies one lap of the route in UNeonSettings, records every frame, reports the result and removes itself.
  * With -NeonMinutes=30 on the command line it keeps flying for that long.
+ * With -NeonShots=8 it saves that many pictures along the lap instead. Saving them takes time, so it reports no numbers.
  */
 UCLASS()
 class ANeonBenchmark : public AActor
@@ -23,10 +24,14 @@ public:
 
 protected:
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
 	void MoveCamera(double Distance);
+	void TakeShot();
+	void ReportShots();
 	void Finish();
+	void End(const FString& Summary, bool bPassed);
 
 	UPROPERTY()
 	TObjectPtr<USplineComponent> Route;
@@ -36,4 +41,6 @@ private:
 
 	double SecondsToRecord = 0;
 	double StartTime = 0;
+	int32 Shots = 0;
+	int32 ShotsTaken = 0;
 };

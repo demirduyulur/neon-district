@@ -2,6 +2,13 @@
 
 die() { echo; echo "STOPPED: $1"; if [ -n "${2:-}" ]; then echo "$2"; fi; exit 1; }
 
+# A new Xcode isn't used until somebody selects it with a password. This selects it for these scripts only.
+selected_xcode=$(xcode-select -p 2>/dev/null)
+full_xcode=/Applications/Xcode.app/Contents/Developer
+case $selected_xcode in
+  '' | */CommandLineTools) if [ -d "$full_xcode" ]; then export DEVELOPER_DIR="$full_xcode"; fi ;;
+esac
+
 # True if dotted version $1 is at least $2, e.g. ver_ge 27.2 26.1.1
 ver_ge() {
   awk -v a="$1" -v b="$2" 'BEGIN {

@@ -9,8 +9,27 @@
 #include "NeonBenchmark.h"
 #include "NeonHUD.h"
 #include "NeonPlayerController.h"
+#include "NeonScreen.h"
 #include "NeonSettings.h"
 #include "NeonUserSettings.h"
+#include "UnrealClient.h"
+
+static IConsoleVariable* GetScreenPercentage()
+{
+	return IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"));
+}
+
+// The upscaler's size as a share of the window's. If it is below 100, Unreal stretches the picture afterwards.
+static IConsoleVariable* GetStretchPercentage()
+{
+	return IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport"));
+}
+
+static bool FitsScreen(const FNeonMode& Mode)
+{
+	const FNeonScreen Screen = FNeonScreen::Read();
+	return Mode.Width <= Screen.Width && Mode.Height <= Screen.Height;
+}
 
 ANeonGameMode::ANeonGameMode()
 {
@@ -26,15 +45,20 @@ void ANeonGameMode::StartPlay()
 	FParse::Value(FCommandLine::Get(), TEXT("NeonMode="), Name);
 	const int32 Found = GetDefault<UNeonSettings>()->Modes.IndexOfByPredicate([&Name](const FNeonMode& Mode) { return Mode.Name == Name; });
 	ModeIndex = FMath::Max(Found, 0);
+	FViewport::ViewportResizedEvent.AddUObject(this, &ANeonGameMode::OnViewportResized);
 
 	bQuitAfterBenchmark = FParse::Param(FCommandLine::Get(), TEXT("NeonBenchmark"));
+	if (!bQuitAfterBenchmark && !FitsScreen(GetMode()))
+	{
+		ModeIndex = 0; // The choice came from a larger screen.
+	}
 	if (bQuitAfterBenchmark)
 	{
 		StartBenchmark();
 	}
 	else
 	{
-		UNeonUserSettings::Get()->ApplyMode(GetMode(), false);
+		ApplyMode(false);
 	}
 }
 
@@ -43,21 +67,63 @@ const FNeonMode& ANeonGameMode::GetMode() const
 	return GetDefault<UNeonSettings>()->Modes[ModeIndex];
 }
 
+int32 ANeonGameMode::FindNextMode() const
+{
+	const TArray<FNeonMode>& Modes = GetDefault<UNeonSettings>()->Modes;
+	for (int32 Step = 1; Step < Modes.Num(); ++Step)
+	{
+		const int32 Next = (ModeIndex + Step) % Modes.Num();
+		if (FitsScreen(Modes[Next]))
+		{
+			return Next;
+		}
+	}
+	return ModeIndex;
+}
+
 void ANeonGameMode::NextMode()
 {
-	if (!IsBenchmarkRunning())
+	if (!IsBenchmarkRunning() && HasOtherMode())
 	{
-		ModeIndex = (ModeIndex + 1) % GetDefault<UNeonSettings>()->Modes.Num();
-		UNeonUserSettings::Get()->ApplyMode(GetMode(), false);
+		ModeIndex = FindNextMode();
+		ApplyMode(false);
+	}
+}
+
+void ANeonGameMode::ApplyMode(bool bForBenchmark)
+{
+	UNeonUserSettings::Get()->ApplyMode(GetMode(), bForBenchmark);
+	StretchPicture();
+}
+
+void ANeonGameMode::OnViewportResized(FViewport* Viewport, uint32 Unused)
+{
+	StretchPicture();
+}
+
+void ANeonGameMode::StretchPicture() const
+{
+	int32 Width = 0;
+	int32 Height = 0;
+	// While the game quits, the window can still change after the player is gone.
+	if (const APlayerController* Player = GetWorld()->GetFirstPlayerController())
+	{
+		Player->GetViewportSize(Width, Height);
+	}
+	if (Height > 0)
+	{
+		GetStretchPercentage()->Set(FMath::Min(100.0f * GetMode().Height / Height, 100.0f), ECVF_SetByCode);
 	}
 }
 
 bool ANeonGameMode::GetPicture(FIntPoint& OutSize, float& OutPercent) const
 {
-	GetWorld()->GetFirstPlayerController()->GetViewportSize(OutSize.X, OutSize.Y);
-	const float Primary = IConsoleManager::Get().FindConsoleVariable(TEXT("r.ScreenPercentage"))->GetFloat();
-	const float Secondary = IConsoleManager::Get().FindConsoleVariable(TEXT("r.SecondaryScreenPercentage.GameViewport"))->GetFloat();
-	OutPercent = Primary * Secondary / 100;
+	int32 Width = 0;
+	int32 Height = 0;
+	GetWorld()->GetFirstPlayerController()->GetViewportSize(Width, Height);
+	const float Stretch = GetStretchPercentage()->GetFloat() / 100;
+	OutSize = FIntPoint(FMath::RoundToInt(Width * Stretch), FMath::RoundToInt(Height * Stretch));
+	OutPercent = GetScreenPercentage()->GetFloat();
 
 	const FNeonMode& Mode = GetMode();
 	return OutSize.X == Mode.Width && OutSize.Y == Mode.Height && FMath::IsNearlyEqual(OutPercent, Mode.ScreenPercentage, 0.1f);
@@ -67,7 +133,7 @@ void ANeonGameMode::StartBenchmark()
 {
 	if (!IsBenchmarkRunning())
 	{
-		UNeonUserSettings::Get()->ApplyMode(GetMode(), true);
+		ApplyMode(true);
 		Benchmark = GetWorld()->SpawnActor<ANeonBenchmark>();
 	}
 }
@@ -87,6 +153,6 @@ void ANeonGameMode::OnBenchmarkDone(const FString& Summary, bool bPassed)
 	}
 	else
 	{
-		UNeonUserSettings::Get()->ApplyMode(GetMode(), false);
+		ApplyMode(false);
 	}
 }

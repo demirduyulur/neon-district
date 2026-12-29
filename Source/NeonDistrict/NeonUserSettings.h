@@ -20,6 +20,6 @@ public:
 	UPROPERTY(Config)
 	FString Mode;
 
-	/** Switches the screen to a mode. For a benchmark it lifts the frame cap and doesn't save the choice. */
+	/** Switches to a mode. For a benchmark it lifts the frame cap and doesn't save the choice. */
 	void ApplyMode(const FNeonMode& NewMode, bool bForBenchmark);
 };

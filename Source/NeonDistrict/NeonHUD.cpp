@@ -25,6 +25,8 @@ void ANeonHUD::DrawHUD()
 		const UNeonFrameRecorder* Recorder = GetGameInstance()->GetSubsystem<UNeonFrameRecorder>();
 		Stats = Recorder->GetHistory().GetStats();
 		Frame = Recorder->GetLastFrame();
+		Screen = FNeonScreen::Read();
+		bHasOtherMode = GameMode->HasOtherMode();
 		NextRefresh = Now + 0.25;
 	}
 
@@ -42,7 +44,7 @@ void ANeonHUD::DrawHUD()
 		bool bGood;
 	};
 	TArray<FLine> Lines;
-	Lines.Add({FString::Printf(TEXT("%s: %d x %d upscaled to %d x %d, %s build"), *Mode.Name, RenderWidth, RenderHeight, Size.X, Size.Y, UNeonFrameRecorder::GetBuildName()), bRightPicture});
+	Lines.Add({FString::Printf(TEXT("%s: %d x %d upscaled to %d x %d, %d Hz screen, %s build"), *Mode.Name, RenderWidth, RenderHeight, Size.X, Size.Y, Screen.Hz, UNeonFrameRecorder::GetBuildName()), bRightPicture});
 	Lines.Add({FString::Printf(TEXT("%.0f fps, %.1f ms per frame, GPU %.1f ms"), Stats.AverageFps, 1000 / FMath::Max(Stats.AverageFps, 1.0), Frame.GpuMs), Stats.AverageFps >= Mode.TargetAverageFps});
 	Lines.Add({FString::Printf(TEXT("1%% low %.0f fps, worst %.1f ms"), Stats.LowFps, Stats.WorstMs), Stats.LowFps >= Mode.MinLowFps});
 	Lines.Add({FString::Printf(TEXT("Memory %.1f of %.0f GB"), Frame.MemoryGB, MemoryLimitGB), Frame.MemoryGB < MemoryLimitGB});
@@ -50,7 +52,7 @@ void ANeonHUD::DrawHUD()
 	{
 		Lines.Add({GameMode->GetBenchmarkSummary(), GameMode->HasBenchmarkPassed()});
 	}
-	Lines.Add({TEXT("O overlay   B benchmark   M screen mode   Esc quit"), true});
+	Lines.Add({bHasOtherMode ? TEXT("O overlay   B benchmark   M screen mode   Esc quit") : TEXT("O overlay   B benchmark   Esc quit"), true});
 
 	const float Scale = 1.5f * Canvas->ClipY / 1080;
 	const float Margin = 12 * Scale;
