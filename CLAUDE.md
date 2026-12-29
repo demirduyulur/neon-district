@@ -84,4 +84,5 @@ Procedural, CC0, or free Fab/Epic assets whose license allows this use. Give me 
 - Report real measured numbers. If you couldn't test something, say so.
 - Do not continue while 1% lows are below 75 fps: profile with Unreal Insights, fix the bottleneck, re-test.
 - No placeholder functions or "TODO" code. Commit each stage.
+- Push straight to `main` of this private repository, no branches or pull requests. **(added)**
 - Take screenshots, critique them honestly, and improve the weakest part.
