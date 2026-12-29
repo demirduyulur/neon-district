@@ -9,3 +9,11 @@ Saved/
 
 # macOS
 .DS_Store
+
+# Tools/make_test_street.py builds these
+Content/Maps/TestStreet.umap
+Content/TestStreet/
+
+# Of a benchmark, only the result goes into Git
+Benchmarks/*/*
+!Benchmarks/*/result.txt

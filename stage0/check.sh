@@ -111,8 +111,8 @@ elif [ "$free" -ge $((need * 2 / 3)) ]; then row NOTE Disk "$free GB free of $si
 else row FIX Disk "$free GB free of $size GB. Not enough: I plan for about $need GB more."; fi
 
 # --- Things that skew a benchmark or break the workflow
-hz=$(printf '%s\n' "$displays" | sed -n 's/.*@ *\([0-9.]*\) *Hz.*/\1/p' | sort -rn | head -1)
-width=$(printf '%s\n' "$displays" | sed -n 's/.*Resolution: *\([0-9]*\) x .*/\1/p' | sort -rn | head -1)
+hz=$(printf '%s\n' "$displays" | screen_rates | sort -rn | head -1)
+width=$(printf '%s\n' "$displays" | screen_width)
 if [ -z "$hz" ]; then row NOTE Display "Couldn't read the refresh rate. Look in System Settings > Displays."
 elif ver_ge "$hz" 75; then row OK Display "${hz} Hz"
 else row NOTE Display "${hz} Hz: this screen can't show 75 fps." "Benchmarks run with VSync off, so the game can still be measured."; fi

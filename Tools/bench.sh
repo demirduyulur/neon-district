@@ -1,0 +1,190 @@
+#!/bin/bash
+# Builds and packages the game, then benchmarks it: every screen mode flies the route three times and
+# the flight with the middle 1% low counts. Installs nothing and leaves the files in Git alone.
+#
+# Usage: bash Tools/bench.sh [--modes "1080p 4K"] [--runs N] [--soak] [--no-build] [--engine DIR]
+#   --modes     screen modes to measure (default: both)
+#   --runs      flights per mode (default: 3)
+#   --soak      leak test instead: one flight of 30 minutes in the 1080p mode
+#   --no-build  measure the app from last time again
+#   --engine    Unreal Engine folder (default: the newest one of the version named in the .uproject file)
+set -u
+if [ "$(uname -s)" != Darwin ]; then echo "Run this on the Mac you build and play on."; exit 2; fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+. "$root/stage0/common.sh"
+
+modes='1080p 4K' flights=3 minutes='' build=yes engine=''
+while [ $# -gt 0 ]; do
+  case $1 in
+    --soak) modes=1080p flights=1 minutes=30 ;;
+    --no-build) build=no ;;
+    --modes | --runs | --engine)
+      [ $# -ge 2 ] || die "$1 needs a value."
+      case $1 in --modes) modes=$2 ;; --runs) flights=$2 ;; --engine) engine=${2%/} ;; esac
+      shift ;;
+    *) die "Unknown option $1. See the top of this file." ;;
+  esac
+  shift
+done
+case $flights in '' | 0* | *[!0-9]*) die "--runs needs a number, such as 3." ;; esac
+case $engine in '' | /*) ;; *) engine="$PWD/$engine" ;; esac
+
+project="$root/NeonDistrict.uproject"
+config="$root/Config/DefaultGame.ini"
+packaged="$root/Packaged/Shipping"
+
+# --- Anything that would spoil the numbers or the build?
+require_unsynced "$root" "Move the project to another folder, such as ~/UnrealProjects."
+if [ "$(pmset -g 2>/dev/null | awk '/lowpowermode/ { print $2; exit }')" = 1 ]; then
+  die "Low Power Mode is on, which slows the game down." "Turn it off in System Settings > Energy."
+fi
+if pgrep UnrealEditor >/dev/null; then
+  die "The Unreal Editor is open. It takes memory and GPU time away from the game." "Close it, then start this again."
+fi
+
+displays=$(system_profiler SPDisplaysDataType 2>/dev/null)
+width=$(printf '%s\n' "$displays" | screen_width)
+rates=$(printf '%s\n' "$displays" | screen_rates)
+fitting='' skipped='' planned=0
+for mode in $modes; do
+  pixels=$(sed -n "s/^+Modes=(Name=\"$mode\",Width=\([0-9]*\),.*/\1/p" "$config")
+  [ -n "$pixels" ] || die "The game has no $mode mode. Its modes are in Config/DefaultGame.ini."
+  if [ "${width:-$pixels}" -ge "$pixels" ]; then fitting="$fitting $mode" planned=$((planned + flights))
+  else skipped="$mode: not measured. This screen is only $width pixels wide, and the mode needs $pixels."; fi
+done
+[ -n "$fitting" ] || die "$skipped"
+
+if [ "$build" = yes ]; then
+  version=$(json_value "$project" EngineAssociation)
+  if [ -z "$engine" ]; then engine=$(newest_engine "$version"); fi
+  if [ -z "$engine" ] && [ -n "$version" ]; then die "NeonDistrict.uproject asks for Unreal $version, and this Mac doesn't have it."; fi
+  require_tools "$engine" Shipping
+  code=$(git -C "$root" rev-parse --short HEAD 2>/dev/null)
+  if [ -n "$(git -C "$root" status --porcelain -- . ':!Benchmarks' 2>/dev/null)" ]; then code="$code with uncommitted changes"; fi
+  built="Code ${code:-of unknown version}, Unreal $(engine_version "$engine") ($(engine_kind "$engine")), Xcode $(xcode_version)"
+else
+  app=$(find_app "$packaged")
+  [ -n "$app" ] || die "There is no packaged app yet. Start this once without --no-build."
+  built=$(cat "$packaged/built.txt")
+fi
+
+# --- Build
+results="$root/Benchmarks/$(date +%Y%m%d-%H%M%S)"
+logs="$results/logs"
+result="$logs/result.txt"
+mkdir -p "$logs" || die "Can't create $logs"
+say "$(sysctl -n machdep.cpu.brand_string) with $(mem_gb) GB, macOS $(sw_vers -productVersion), $(date '+%Y-%m-%d %H:%M')"
+say "$built"
+echo
+
+# The editor's exit code is 0 even after a Python error, so only the script's last line counts.
+street_done() { grep -qs TEST_STREET_DONE "$logs/street.log" "$logs/editor.log"; }
+make_street() {
+  rm -rf "$root/Content/TestStreet" "$root/Content/Maps/TestStreet.umap"
+  run_for 3600 street_done "$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$project" \
+    "-ExecutePythonScript=$root/Tools/make_test_street.py" -unattended -nosplash -stdout -FullStdOutLogOutput "-abslog=$logs/editor.log"
+  if street_done; then touch "$root/Saved/TestStreet.done"; return 0; fi
+  cat "$logs/editor.log"
+  return 1
+}
+
+if [ "$build" = yes ]; then
+  limit_compile_jobs "$root" "$(job_limit)"
+  step "Check the frame statistics" "$logs/tests.log" bash "$root/Tests/run.sh"
+  step "Compile the game" "$logs/compile.log" \
+    "$engine/Engine/Build/BatchFiles/Mac/Build.sh" NeonDistrictEditor Mac Development "-project=$project" -waitmutex
+  if [ ! -f "$root/Content/Maps/TestStreet.umap" ] || [ ! "$root/Saved/TestStreet.done" -nt "$root/Tools/make_test_street.py" ]; then
+    step "Build the test street" "$logs/street.log" make_street
+  fi
+  rm -rf "$packaged"
+  package_app "$engine" "$project" Shipping "$packaged" "$logs/package.log"
+  echo "$built" >"$packaged/built.txt"
+fi
+
+# --- Fly
+field() { printf '%s\n' "$1" | sed -n "s/.* $2=\([^ ]*\).*/\1/p"; } # result line, name -> value
+
+fly() { # mode, number of the flight
+  local log="$logs/$1-$2.log" line
+  run_app $((${LAUNCH_LIMIT:-300} + ${minutes:-0} * 60)) "$app" -NeonBenchmark "-NeonMode=$1" ${minutes:+"-NeonMinutes=$minutes"} >"$log" 2>&1 ||
+    die "Flight $2 in the $1 mode failed." "$(explain "$log")"
+  line=$(grep -a '^NEON_BENCHMARK ' "$log" | tail -1)
+  [ -n "$line" ] || die "The game quit without a result." "Full log: $log"
+  if [ "$(field "$line" config)" != Shipping ]; then die "This is a $(field "$line" config) app. Only Shipping counts."; fi
+  if [ "$(field "$line" mode)" != "$1" ]; then die "The packaged app has no $1 mode." "Start this again without --no-build."; fi
+  if [ "$(field "$line" picture_test)" != pass ]; then
+    echo; echo "Asked for: $(sed -n "s/^+Modes=(Name=\"$1\",\(.*\),FrameCap.*/\1/p" "$config")"
+    if [ "$(/usr/libexec/PlistBuddy -c 'Print :NSHighResolutionCapable' "$app/Contents/Info.plist" 2>/dev/null)" != true ]; then
+      echo "The app's Info.plist doesn't set NSHighResolutionCapable to true. Without it, macOS can halve the resolution."
+    fi
+    die "The picture was $(field "$line" width) x $(field "$line" height), rendered at $(field "$line" percent)%, or the camera left the route. The numbers don't count." "Full log: $log"
+  fi
+  printf '%s\n' "$line" >>"$logs/flights.txt"
+  say "$(printf '%-7s %-6s %8s %8s %8s ms %6s ms %6s GB' "$1" "$2" "$(field "$line" average)" "$(field "$line" low)" "$(field "$line" worst_ms)" "$(field "$line" gpu_ms)" "$(field "$line" memory_gb)")"
+}
+
+caffeinate -di -t 10800 & # keeps the screen on, for three hours at most
+helper=$!
+export LC_ALL=C # so everything writes 3.5, also on a Mac that would write 3,5
+echo
+echo "Flying. Leave the Mac alone for about $((planned * (1 + ${minutes:-0}))) minutes."
+echo
+say "$(printf '%-7s %-6s %8s %8s %11s %9s %9s' Mode Flight Average '1% low' Worst GPU Memory)"
+for ((flight = 1; flight <= flights; flight++)); do
+  for mode in $fitting; do fly "$mode" "$flight"; done
+done
+
+# --- Judge
+status=0 notes=''
+note() { notes="$notes$1"$'\n'; }
+
+judge() { # mode
+  local all middle memory verdict held='' hz
+  all=$(grep -F " mode=$1 " "$logs/flights.txt")
+  middle=$(printf '%s\n' "$all" | while IFS= read -r line; do printf '%s\t%s\n' "$(field "$line" low)" "$line"; done |
+    sort -n | sed -n "$(((flights + 1) / 2))p" | cut -f2-)
+  memory=$(printf '%s\n' "$all" | while IFS= read -r line; do field "$line" memory_gb; done | sort -n | tail -1)
+  for hz in ${rates:-60}; do
+    if awk -v ms="$(field "$middle" median_ms)" -v hz="$hz" 'BEGIN { exit !(ms * hz > 980 && ms * hz < 1020) }'; then held=${hz%.*}; fi
+  done
+
+  if [ "${all#*memory_test=fail}" != "$all" ]; then verdict=FAIL
+  elif [ "$(field "$middle" fps_test)" = pass ]; then verdict=PASS
+  elif [ -n "$held" ]; then
+    verdict=UNCLEAR
+    note "$1: the screen seems to hold the game at $held fps, so this can't show how fast it really is. The GPU needed $(field "$middle" gpu_ms) ms per frame."
+  else verdict=FAIL; fi
+  if [ $verdict != PASS ]; then status=1; fi
+  say "$(printf '%-7s %-8s %13s %13s %8s ms %6s GB (%s)' "$1" $verdict "$(field "$middle" low) ($(field "$middle" low_limit))" \
+    "$(field "$middle" average) ($(field "$middle" average_target))" "$(field "$middle" worst_ms)" "$memory" "$(field "$middle" memory_limit_gb)")"
+
+  if [ $verdict = PASS ] && awk -v a="$(field "$middle" average)" -v b="$(field "$middle" average_target)" 'BEGIN { exit !(a < b) }'; then
+    note "$1: passed, but the average is below the target of $(field "$middle" average_target) fps."
+  fi
+  if [ -n "$minutes" ]; then
+    note "$(awk -v from="$(field "$middle" memory_start_gb)" -v to="$memory" -v minutes="$minutes" -v limit="$(field "$middle" memory_limit_gb)" 'BEGIN {
+      if (to - from < 0.05) { printf "Memory stayed level: %.2f GB at the start, %.2f GB at most.", from, to; exit }
+      printf "Memory grew from %.2f to %.2f GB in %d minutes. That is %.0f MB per minute.", from, to, minutes, (to - from) * 1024 / minutes
+      if (to < limit) printf " At this rate it reaches %d GB in another %.1f hours.", limit, (limit - to) / (to - from) * minutes / 60
+    }')"
+  fi
+}
+
+say ""
+say "$(printf '%-7s %-8s %13s %13s %11s %13s' Mode Result '1% low' Average Worst Memory)"
+for mode in $fitting; do judge "$mode"; done
+say "In brackets: the limit, or for the average the target. The flight with the middle 1% low counts, and the highest memory of all."
+if [ -n "$skipped" ]; then say "$skipped"; fi
+if [ -n "$notes" ]; then say "${notes%$'\n'}"; fi
+
+# macOS can hide a sandboxed app's files from other programs, so this comes last and may fail.
+while IFS= read -r line; do
+  log=${line##* csv=}
+  cp "$log" "$results/" 2>/dev/null || hidden=$log
+done <"$logs/flights.txt"
+echo
+if [ -n "${hidden:-}" ]; then echo "This script can't read the frame-by-frame logs. The game reported this place: $hidden"; fi
+cp "$result" "$results/result.txt"
+echo "Saved to $results/result.txt"
+echo "To play: open \"$app\""
+exit $status

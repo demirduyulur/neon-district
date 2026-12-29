@@ -106,7 +106,8 @@ void ANeonBenchmark::Finish()
 	float Percent = 0;
 	const bool bPicture = GameMode->GetPicture(Size, Percent) && Player->GetViewTarget() == this;
 	const bool bFps = Stats.LowFps >= Mode.MinLowFps;
-	const bool bMemory = PeakGB > 0 && PeakGB < GetDefault<UNeonSettings>()->MemoryLimitGB;
+	const float MemoryLimitGB = GetDefault<UNeonSettings>()->MemoryLimitGB;
+	const bool bMemory = PeakGB > 0 && PeakGB < MemoryLimitGB;
 
 	const FString Name = FString::Printf(TEXT("Benchmark-%s-%s.csv"), *Mode.Name, *FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")));
 	FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / Name);
@@ -116,9 +117,10 @@ void ANeonBenchmark::Finish()
 	}
 
 	// For Tools/bench.sh. It uses printf because Shipping builds drop UE_LOG. The path comes last because it can contain spaces.
-	std::printf("\nNEON_BENCHMARK mode=%s config=%s width=%d height=%d percent=%.1f seconds=%.1f frames=%d average=%.1f low=%.1f median_ms=%.2f worst_ms=%.1f gpu_ms=%.2f memory_start_gb=%.2f memory_gb=%.2f fps_test=%s memory_test=%s picture_test=%s csv=%s\n",
+	std::printf("\nNEON_BENCHMARK mode=%s config=%s width=%d height=%d percent=%.1f seconds=%.1f frames=%d average=%.1f average_target=%.0f low=%.1f low_limit=%.0f median_ms=%.2f worst_ms=%.1f gpu_ms=%.2f memory_start_gb=%.2f memory_gb=%.2f memory_limit_gb=%.0f fps_test=%s memory_test=%s picture_test=%s csv=%s\n",
 		TCHAR_TO_UTF8(*Mode.Name), TCHAR_TO_UTF8(UNeonFrameRecorder::GetBuildName()), Size.X, Size.Y, Percent, Seconds, Frames.Num(),
-		Stats.AverageFps, Stats.LowFps, Stats.MedianMs, Stats.WorstMs, GpuMs / FMath::Max(Frames.Num(), 1), FirstGB, PeakGB,
+		Stats.AverageFps, Mode.TargetAverageFps, Stats.LowFps, Mode.MinLowFps, Stats.MedianMs, Stats.WorstMs, GpuMs / FMath::Max(Frames.Num(), 1),
+		FirstGB, PeakGB, MemoryLimitGB,
 		bFps ? "pass" : "fail", bMemory ? "pass" : "fail", bPicture ? "pass" : "fail", TCHAR_TO_UTF8(*Path));
 	std::fflush(stdout);
 
