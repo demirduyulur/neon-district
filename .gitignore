@@ -1,0 +1,11 @@
+# Unreal rebuilds these
+Binaries/
+DerivedDataCache/
+Intermediate/
+Packaged/
+Saved/
+*.xcodeproj
+*.xcworkspace
+
+# macOS
+.DS_Store
