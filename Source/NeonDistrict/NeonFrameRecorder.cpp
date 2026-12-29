@@ -53,7 +53,7 @@ void UNeonFrameRecorder::OnEndFrame()
 	if (LastFrameEnd > 0)
 	{
 		LastFrame.FrameMs = static_cast<float>((Now - LastFrameEnd) * 1000);
-		LastFrame.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles());
+		LastFrame.GpuMs = FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles(0));
 		if (Now >= NextMemoryCheck)
 		{
 			LastFrame.MemoryGB = ReadMemoryGB();
