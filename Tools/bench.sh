@@ -100,6 +100,9 @@ if [ "$build" = yes ]; then
   # The app from last time stays until the new one is finished.
   rm -rf "$packaged.new"
   package_app "$engine" "$project" Shipping "$packaged.new" "$logs/package.log"
+  # Unreal only warns about a broken material and shows grey squares instead.
+  broken=$(grep -aho 'Failed to compile Material [^ ]*' "$logs/package.log" | sort -u)
+  [ -z "$broken" ] || die "Some materials don't work, so they would be grey in the game:" "$broken"
   rm -rf "$packaged"
   mv "$packaged.new" "$packaged"
   app=$(find_app "$packaged")

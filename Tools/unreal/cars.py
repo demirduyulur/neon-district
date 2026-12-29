@@ -30,7 +30,7 @@ ART = "/Game/Vehicles/T_CarArt"
 
 # Raindrops on paint and glass. p: meters. Returns the slope of the water (xy) and how much of the surface is a drop (z).
 DROPS = """
-struct Rain
+struct Droplets
 {
 	NeonLibrary N;
 
@@ -68,11 +68,11 @@ struct Rain
 		float head = length(float2(side / 0.13, (y - 0.93) * 16 / 1.3 / 0.9));
 		float there = step(N.hash(float2(column, id)), amount) * saturate(1.5 - size * 60);
 		float3 drop = float3(side / 0.13, (y - 0.93) * 13, 1) * smoothstep(1, 0.7, head);
-		float3 line = float3(side / width * 0.5, 0, 0.45) * smoothstep(1, 0.6, abs(side) / width) * trail * smoothstep(0.2, 0.7, N.noise(float2(column, p.y * 90)));
-		return (drop.z > 0 ? drop : line) * there;
+		float3 streak = float3(side / width * 0.5, 0, 0.45) * smoothstep(1, 0.6, abs(side) / width) * trail * smoothstep(0.2, 0.7, N.noise(float2(column, p.y * 90)));
+		return (drop.z > 0 ? drop : streak) * there;
 	}
 };
-Rain R;
+Droplets R;
 """
 
 
@@ -119,8 +119,16 @@ def make_paint():
 	Coat = lerp(0.10, 0.035, Wet) + 0.05 * saturate(size * 160) * Wet * Rain;
 	Metal = lerp(0.55, 0.0, max(ink, Own * 0.75));
 	Rough = lerp(0.42, 0.5, ink);
+	// Spray from the road: thick behind the wheels and along the sills, thin and streaky further up
+	float low = saturate(1 - (At.z - 18) / 62);
+	float dirt = low * low * smoothstep(0.25, 0.75, N.clouds(UV * float2(5, 2.2)) * 0.7 + 0.45 * low) * (0.55 + 0.45 * N.noise(UV * float2(60, 9)));
+	dirt *= 0.75 * (1 - 0.5 * ink);
+	color = lerp(color, float3(0.030, 0.026, 0.022), dirt);
+	Metal *= 1 - dirt;
+	Rough = lerp(Rough, 0.7, dirt);
+	Coat = lerp(Coat, 0.38, dirt);
 	return color * (1 - 0.25 * saturate(water.z));
-	""", {**surface(g), "UV1": uv1, "Art": (art, "RGBA"), "Tint": (tint, ""), "Own": (tint, "A"), "Data": car_numbers(g)["Paint"], "Paint": g.value("Paint", (0.42, 0.005, 0.02, 1), "Car")},
+	""", {**surface(g), "UV1": uv1, "Art": (art, "RGBA"), "Tint": (tint, ""), "Own": (tint, "A"), "Data": car_numbers(g)["Paint"], "Paint": g.value("Paint", (0.42, 0.005, 0.02, 1), "Car"), "At": g.node("LocalPosition")},
         3, {"Normal": 3, "Flakes": 3, "Coat": 1, "Metal": 1, "Rough": 1})
     # Python can't reach the two pins of the clear coat, but this node has them all.
     all_pins = g.node("MakeMaterialAttributes", {"BaseColor": out, "Metallic": (out, "Metal"), "Roughness": (out, "Rough"), "Normal": (out, "Normal"), "ClearCoat": 1.0, "ClearCoatRoughness": (out, "Coat")})
