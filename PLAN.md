@@ -56,20 +56,22 @@ Each option runs the same benchmark route three times, and the middle 1% low cou
 
 - We measure **Shipping** builds, the same build you play. The launcher version of Unreal can't make Test builds.
 - Shipping has no console, no setting overrides from the command line and no Unreal Insights. So the overlay, the logger and the benchmark's settings are our own C++, with Apple's Metal HUD as the cross-check. We hunt for bottlenecks in a Development build, then confirm every fix in Shipping.
-- Both modes, same route, three runs each. VSync and Low Power Mode off, no 60 fps cap, no generated frames.
+- Both modes, same route, three runs each. Low Power Mode off, no frame cap, no generated frames.
+- In the full screen of macOS, Unreal always waits for the screen, so the average can't rise above its refresh rate. Slower frames are measured truthfully: when a heavier picture kept the GPU busy for 14.5 ms, the benchmark showed 14.6 ms per frame.
 - **1% low** means the average of the slowest 1% of frames, the stricter of the two common definitions.
-- A flight doesn't count if the picture had the wrong resolution, and the benchmark won't start with the editor open.
+- A flight doesn't count if the picture had the wrong resolution or the game changed the screen's refresh rate. The benchmark won't start with the editor open.
 - Stages follow the brief. Each one ends with a packaged build, the benchmark log, screenshots and a commit. No stage starts while 1% lows are under 75 fps at 1080p or 40 fps at 4K.
 
 ## Risks, worst first
 
-1. **Packaging on macOS 27.** Epic recommends macOS 15 and Xcode 26.1.1. New M6 Macs were due to ship with macOS 27, where Xcode 26 reportedly won't open. Unreal 5.8.3 and older reportedly fail to package with Xcode 27. Epic marked that bug fixed for 5.8.4. Nothing I found confirms 5.9.0 either way. One 5.8.4 user on macOS 27.2.1 reports that the editor fails macOS's code signature check.
-2. **A memory leak in packaged Mac builds.** Still reported on 5.8.4, with no official fix found. One report measured 1 to 2 MB per second, or 1.8 to 3.5 GB in half an hour. Stage 1 therefore includes a 30-minute soak test. Fixing it ourselves would need an engine compiled from source, which reportedly takes 200 to 330 GB.
-3. **16 GB is Epic's minimum for development.** They recommend 32. Compile and shader jobs are capped at 6.
-4. **A 60 Hz screen may hide the truth.** One developer reports a packaged Mac game that stays locked at 60 fps with VSync off, and I found no confirmed fix. If that happens here, the benchmark says UNCLEAR, because a game held at 60 can't show that it reaches 75. A faster screen avoids it.
-5. **Shader stutter.** I found no clear statement from Epic that PSO precaching works on Metal. If it doesn't, we ship a cache recorded on the benchmark route.
-6. **Uneven motion in the 4K mode.** On a fixed 60 Hz screen, anything between 40 and 60 fps looks slightly uneven. A screen with variable refresh rate avoids that.
-7. **GitHub's free LFS space is 10 GB.** Only assets the game uses go into Git, not whole downloaded packs.
+1. **The finished city may be too heavy.** The gray test street needs 3.16 ms of GPU time per frame. The budget above allows 10 ms for the real thing, and Stage 2 is the first test of that.
+2. **16 GB is Epic's minimum for development.** They recommend 32. With 6 jobs at once, building this small project never swapped memory to the disk. The district will be much larger.
+3. **A memory leak in packaged Mac builds.** Others report 1 to 2 MB per second on 5.8.4. In our 40-second flights memory grew by 4 to 5 MB, about a tenth of that rate. Only the 30-minute test can settle it, and it hasn't run yet. Repeat it at every stage. Fixing such a leak ourselves would need an engine compiled from source, which reportedly takes 200 to 330 GB.
+4. **The 4K mode has never run.** This Mac's screen has 1920 × 1080 pixels.
+5. **Updates can break packaging.** Unreal 5.8.4, Xcode 27.3 and macOS 27.0.1 work together. Unreal 5.8.3 and older reportedly fail with Xcode 27. After updating any of them, run `stage0/prove.sh` again.
+6. **Shader stutter.** Precaching is on. Watch the worst frame when Stage 2 adds real materials.
+7. **Other screens.** At 60 Hz the benchmark says UNCLEAR, because a game held at 60 can't show that it reaches 75. In the 4K mode, anything between 40 and 60 fps looks slightly uneven there. A screen with variable refresh rate avoids that.
+8. **GitHub's free LFS space is 10 GB.** Only assets the game uses go into Git, not whole downloaded packs.
 
 ## Stage 0
 
@@ -80,13 +82,24 @@ Run both on the Mac, from the `stage0` folder:
 - `bash check.sh` compares the Mac with Epic's requirements. It installs and changes nothing.
 - `bash prove.sh` creates an empty C++ project and compiles it. Then it packages a Development and a Shipping app, launches each and checks that it renders 300 frames.
 
-Then write the Unreal version that passed into `NeonDistrict.uproject`, for example `"EngineAssociation": "5.8"`. The benchmark uses that version from then on.
+`NeonDistrict.uproject` names the Unreal version that passed, 5.8. The benchmark uses the newest 5.8 it finds.
+
+The scripts find Xcode by themselves. The Unreal Editor only opens from Finder after Xcode has been selected once, which needs your password:
+
+`sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
 
 ## Stage 1
 
-`bash Tools/bench.sh` compiles the game, has the Unreal editor build a gray test street and packages a Shipping app. Then it flies the route three times in each mode and prints PASS, FAIL or UNCLEAR. Results go into `Benchmarks`. The top of the file lists its options.
+The game takes over the screen while these run. Leave the Mac alone until they are done, because Esc ends the flight.
 
-`bash Tools/bench.sh --soak` is the 30-minute leak test.
+| Command | What it does | Time |
+|---|---|---|
+| `bash Tools/bench.sh` | Compiles the game, has the Unreal editor build a gray test street and packages a Shipping app. Then it flies the route three times in each mode that fits the screen and prints PASS, FAIL or UNCLEAR. | 5 min |
+| `bash Tools/bench.sh --soak` | The leak test: builds the same way, then flies for 30 minutes. It fails if the last lap needs over 0.3 GB more memory than the first. | 33 min |
+| `bash Tools/shots.sh` | Takes 8 pictures of the packaged game, always at the same spots. | 1 min |
+| `bash Tests/keys.sh` | Presses every key in the running game and checks what it does. | 1 min |
+
+Results go into `Benchmarks`, pictures into `Screenshots`. The top of each file lists its options.
 
 To play, open the app in `Packaged/Shipping/Mac`. Fly with WASD and the mouse.
 
@@ -94,7 +107,7 @@ To play, open the app in `Packaged/Shipping/Mac`. Fly with WASD and the mouse.
 |---|---|
 | O | Shows or hides the overlay: fps, frame times, GPU time, 1% low, worst frame, memory. Red means a limit or target is missed. |
 | B | Starts the benchmark flight |
-| M | Switches between 1080p and 4K |
+| M | Switches between 1080p and 4K, if the screen has at least 3840 × 2160 pixels |
 | Esc | Quits |
 
 To compare the overlay with Apple's own counter, start the app like this:
@@ -105,13 +118,30 @@ The route, the modes and every limit are in `Config/DefaultGame.ini`. The street
 
 ## Status
 
-Nothing here has run on a real Mac or been compiled by a real Unreal Engine yet, so there are no measured numbers. What I could test on Linux:
+**Stage 0 is done. Stage 1 is built, passed its benchmark and is ready to play.** Only its 30-minute leak test is still open. Everything was measured on this Mac on 29 December 2026 with Unreal 5.8.4, Xcode 27.3 and macOS 27.0.1.
 
-- Stage 0 and benchmark scripts: on a simulated Mac, in 80 situations such as a crash, a failed build or a screen without 4K.
-- Game code: compiled against small stand-ins for the Unreal classes it uses, then played frame by frame.
-- Street script: checked against a published list of Unreal 5.6 editor functions. Newer versions may differ.
+| 1080p mode, gray test street, Shipping | Measured | Limit or target |
+|---|---|---|
+| 1% low | 175.0 fps | 75 |
+| Average | 180.0 fps, the most this 180 Hz screen can show | 90 |
+| Worst frame | 5.8 ms in two flights, 67.2 ms in one | |
+| GPU time per frame | 3.16 ms | |
+| Memory | 2.05 GB | 8 |
+| 1% low over 30 minutes | not tested yet | 75 |
+| Memory growth over 30 minutes | not tested yet | 0.3 GB |
 
-Expect some compile errors on the first try.
+The street is only 518 plain boxes with 17 lamps, without textures, rain, cars or people. So these numbers show that the base is fast, not that the finished game will be.
+
+Apple's own counter agrees: 179.7 fps and 2.05 GB there, 179.9 fps and 2.05 GB in our log of the same flight. macOS hides Apple's GPU times from the log, so those aren't compared.
+
+**Open question:** one flight had a single frame of 67 ms, and I haven't found the cause. The GPU wasn't busy at that moment, Metal stored no new shaders, and the macOS log shows nothing unusual in that second. During all flights a stuck iPhone simulator was using about two of the twelve CPU cores. The leak test should run without it, and will show whether such frames come back.
+
+What the first real runs changed:
+
+- **Full screen.** Unreal's own full screen switched this 180 Hz monitor to 50 Hz, and macOS then left its Game Mode. The game now uses the full screen of macOS. The 1% low rose from 112 to about 175 fps. Apart from the 67 ms frame above, the worst frame fell from 24 to 6 ms.
+- **Neon.** Unreal's automatic exposure burned every sign out to white. The street now has a fixed exposure.
+
+Not tested yet: 30 minutes without a break, the 4K mode, and every key by hand. The key test gives key presses to Unreal the way macOS does, but no finger was involved.
 
 ## Sources
 
