@@ -1,0 +1,15 @@
+Apple M6 with 16 GB, macOS 27.0.1, 2026-12-29 19:14
+Code 7ec3156, Unreal 5.8.4 (launcher), Xcode 27.3
+  ok    Check the frame statistics (0m 01s)
+  ok    Compile the game (0m 02s)
+  ok    Package a Shipping app (1m 23s)
+Mode    Flight  Average   1% low       Worst       GPU    Memory
+1080p   1         180.0    174.2      6.2 ms   3.13 ms   2.04 GB
+1080p   2         180.0    173.7      6.0 ms   3.13 ms   2.06 GB
+1080p   3         180.0    174.3      5.9 ms   3.13 ms   2.03 GB
+
+Mode    Result          1% low       Average       Worst        Memory
+1080p   PASS        174.2 (75)    180.0 (90)      6.2 ms   2.06 GB (8)
+In brackets: the limit, or for the average the target. The flight with the middle 1% low counts, and the highest memory of all.
+Screen: 180 Hz during the flights.
+4K: not measured. This screen is only 1920 pixels wide, and the mode needs 3840.

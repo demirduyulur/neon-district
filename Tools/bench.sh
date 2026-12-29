@@ -90,7 +90,7 @@ helper=$!
 # The editor's exit code is 0 even after a Python error, so only the script's last line counts.
 street_done() { grep -qs TEST_STREET_DONE "$logs/street.log" "$logs/editor.log"; }
 make_street() {
-  rm -rf "$root/Content/TestStreet" "$root/Content/Maps/TestStreet.umap"
+  rm -rf "$root/Content/TestStreet" "$root/Content/Maps/TestStreet.umap" "$root/Saved/TestStreet.done"
   run_for 3600 street_done "$engine/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$project" \
     "-ExecutePythonScript=$root/Tools/make_test_street.py" -unattended -nosplash -stdout -FullStdOutLogOutput "-abslog=$logs/editor.log"
   if street_done; then touch "$root/Saved/TestStreet.done"; return 0; fi
@@ -130,7 +130,9 @@ fly() { # mode, number of the flight
   fi
   [ -n "$line" ] || die "The game quit without a result." "Full log: $log"
   if [ "$(field "$line" config)" != Shipping ]; then die "This is a $(field "$line" config) app. Only Shipping counts."; fi
-  if [ "$(field "$line" mode)" != "$1" ]; then die "The packaged app has no $1 mode." "Start this again without --no-build."; fi
+  if [ "$(field "$line" mode)" != "$1" ] || [ -z "$(field "$line" leak_test)" ]; then
+    die "The packaged app is older than this script or the $1 mode." "Start this again without --no-build."
+  fi
   if [ "$(field "$line" picture_test)" != pass ]; then
     echo; echo "Asked for: $(sed -n "s/^+Modes=(Name=\"$1\",\(.*\),FrameCap.*/\1/p" "$config")"
     if [ "$(/usr/libexec/PlistBuddy -c 'Print :NSHighResolutionCapable' "$app/Contents/Info.plist" 2>/dev/null)" != true ]; then
@@ -160,21 +162,26 @@ status=0 notes=''
 note() { notes="$notes$1"$'\n'; }
 
 judge() { # mode
-  local all middle memory verdict held='' hz
+  local all middle memory verdict held hz
   all=$(grep -F " mode=$1 " "$logs/flights.txt")
   middle=$(printf '%s\n' "$all" | while IFS= read -r line; do printf '%s\t%s\n' "$(field "$line" low)" "$line"; done |
     sort -n | sed -n "$(((flights + 1) / 2))p" | cut -f2-)
   memory=$(printf '%s\n' "$all" | while IFS= read -r line; do field "$line" memory_gb; done | sort -n | tail -1)
-  for hz in ${rates:-60}; do
-    if awk -v ms="$(field "$middle" median_ms)" -v hz="$hz" 'BEGIN { exit !(ms * hz > 980 && ms * hz < 1020) }'; then held=${hz%.*}; fi
-  done
+  # Unreal can't go faster than the screen, and some Macs reportedly lock games at 60 fps. The GPU then idles in every frame.
+  hz=$(field "$middle" screen_hz)
+  held=$(awk -v ms="$(field "$middle" median_ms)" -v gpu="$(field "$middle" gpu_ms)" -v hz="$hz" 'BEGIN {
+    if (gpu < 0.8 * ms) for (n = 1; hz / n >= 20; n++) if (ms * hz / n > 980 && ms * hz / n < 1020) { printf "%.0f", hz / n; exit }
+  }')
 
-  if [ "${all#*memory_test=fail}" != "$all" ]; then verdict=FAIL
+  if [ "${all#*memory_test=fail}" != "$all" ] || [ "${all#*leak_test=fail}" != "$all" ]; then verdict=FAIL
   elif [ "$(field "$middle" fps_test)" = pass ]; then verdict=PASS
-  elif [ -n "$held" ]; then
+  elif [ -n "$held" ] && [ "$held" -lt "$(field "$middle" low_limit)" ]; then
     verdict=UNCLEAR
     note "$1: the screen seems to hold the game at $held fps, so this can't show how fast it really is. The GPU needed $(field "$middle" gpu_ms) ms per frame."
   else verdict=FAIL; fi
+  if [ "$held" = "$hz" ] && [ $verdict != UNCLEAR ]; then
+    note "$1: the screen shows $hz frames per second, so the average can't go higher. The GPU was busy for $(field "$middle" gpu_ms) of the $(field "$middle" median_ms) ms per frame."
+  fi
   if [ $verdict != PASS ]; then status=1; fi
   say "$(printf '%-7s %-8s %13s %13s %8s ms %6s GB (%s)' "$1" $verdict "$(field "$middle" low) ($(field "$middle" low_limit))" \
     "$(field "$middle" average) ($(field "$middle" average_target))" "$(field "$middle" worst_ms)" "$memory" "$(field "$middle" memory_limit_gb)")"
@@ -183,9 +190,9 @@ judge() { # mode
     note "$1: passed, but the average is below the target of $(field "$middle" average_target) fps."
   fi
   if [ -n "$minutes" ]; then
-    note "$(awk -v from="$(field "$middle" memory_start_gb)" -v to="$memory" -v minutes="$minutes" -v limit="$(field "$middle" memory_limit_gb)" 'BEGIN {
-      if (to - from < 0.05) { printf "Memory stayed level: %.2f GB at the start, %.2f GB at most.", from, to; exit }
-      printf "Memory grew from %.2f to %.2f GB in %d minutes. That is %.0f MB per minute.", from, to, minutes, (to - from) * 1024 / minutes
+    note "$(awk -v from="$(field "$middle" memory_first_lap_gb)" -v to="$(field "$middle" memory_last_lap_gb)" -v minutes="$minutes" -v limit="$(field "$middle" memory_limit_gb)" 'BEGIN {
+      if (to - from < 0.05) { printf "Memory stayed level: at most %.2f GB in the first lap and %.2f GB in the last one, %d minutes later.", from, to, minutes; exit }
+      printf "Memory grew from %.2f GB in the first lap to %.2f GB in the last one, %d minutes later. That is %.1f MB per minute.", from, to, minutes, (to - from) * 1024 / minutes
       if (to < limit) printf " At this rate it reaches %d GB in another %.1f hours.", limit, (limit - to) / (to - from) * minutes / 60
     }')"
   fi
@@ -195,7 +202,8 @@ say ""
 say "$(printf '%-7s %-8s %13s %13s %11s %13s' Mode Result '1% low' Average Worst Memory)"
 for mode in $fitting; do judge "$mode"; done
 say "In brackets: the limit, or for the average the target. The flight with the middle 1% low counts, and the highest memory of all."
-say "Screen: $(field "$(head -1 "$logs/flights.txt")" screen_hz) Hz during the flights."
+first=$(head -1 "$logs/flights.txt")
+say "Screen: $(field "$first" screen_hz) Hz during the flights. Shader precaching: $(field "$first" shader_precaching)."
 if [ -n "$skipped" ]; then say "$skipped"; fi
 if [ -n "$notes" ]; then say "${notes%$'\n'}"; fi
 

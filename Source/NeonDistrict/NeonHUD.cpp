@@ -11,9 +11,19 @@ void ANeonHUD::DrawHUD()
 {
 	Super::DrawHUD();
 
-	// Drawing the overlay costs time, so it stays out of the benchmark.
+	const float Scale = 1.5f * Canvas->ClipY / 1080;
+	const float Margin = 12 * Scale;
 	const ANeonGameMode* GameMode = GetWorld()->GetAuthGameMode<ANeonGameMode>();
-	if (!bShowOverlay || GameMode->IsBenchmarkRunning())
+	if (GameMode->IsBenchmarkRunning())
+	{
+		// Drawing the overlay costs time, so it stays out of the benchmark. A long flight only says why the game plays by itself.
+		if (const int32 Minutes = GameMode->GetBenchmarkMinutesLeft())
+		{
+			DrawText(FString::Printf(TEXT("Benchmark, %d min left. Please leave the Mac alone. Esc quits."), Minutes), FLinearColor::White, Margin, Margin, nullptr, Scale);
+		}
+		return;
+	}
+	if (!bShowOverlay)
 	{
 		return;
 	}
@@ -54,8 +64,6 @@ void ANeonHUD::DrawHUD()
 	}
 	Lines.Add({bHasOtherMode ? TEXT("O overlay   B benchmark   M screen mode   Esc quit") : TEXT("O overlay   B benchmark   Esc quit"), true});
 
-	const float Scale = 1.5f * Canvas->ClipY / 1080;
-	const float Margin = 12 * Scale;
 	float BoxWidth = 0;
 	float LineHeight = 0;
 	for (const FLine& Line : Lines)

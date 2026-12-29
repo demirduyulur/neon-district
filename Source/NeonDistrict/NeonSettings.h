@@ -53,6 +53,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	float MemoryLimitGB = 0;
 
+	/** How far the highest memory of a flight's last lap may be above that of the first lap. More counts as a leak. */
+	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
+	float MemoryGrowthLimitGB = 0;
+
 	/** The camera flies through these points in a closed loop. */
 	UPROPERTY(Config, EditAnywhere, Category = "Benchmark")
 	TArray<FVector> Route;

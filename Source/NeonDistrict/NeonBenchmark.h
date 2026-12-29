@@ -22,11 +22,15 @@ public:
 	ANeonBenchmark();
 	virtual void Tick(float DeltaSeconds) override;
 
+	/** For flights of several minutes, otherwise 0. */
+	int32 GetMinutesLeft() const;
+
 protected:
 	virtual void BeginPlay() override;
 	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 private:
+	double GetLapSeconds() const;
 	void MoveCamera(double Distance);
 	void TakeShot();
 	void ReportShots();

@@ -110,9 +110,11 @@ void ANeonGameMode::StretchPicture() const
 	{
 		Player->GetViewportSize(Width, Height);
 	}
-	if (Height > 0)
+	if (Width > 0 && Height > 0)
 	{
-		GetStretchPercentage()->Set(FMath::Min(100.0f * GetMode().Height / Height, 100.0f), ECVF_SetByCode);
+		// By the number of pixels, so that wide and upright screens get as many as the mode promises
+		const float Share = FMath::Sqrt(static_cast<float>(GetMode().Width * GetMode().Height) / (Width * Height));
+		GetStretchPercentage()->Set(100 * FMath::Min(Share, 1.0f), ECVF_SetByCode);
 	}
 }
 
@@ -141,6 +143,11 @@ void ANeonGameMode::StartBenchmark()
 bool ANeonGameMode::IsBenchmarkRunning() const
 {
 	return Benchmark.IsValid();
+}
+
+int32 ANeonGameMode::GetBenchmarkMinutesLeft() const
+{
+	return IsBenchmarkRunning() ? Benchmark->GetMinutesLeft() : 0;
 }
 
 void ANeonGameMode::OnBenchmarkDone(const FString& Summary, bool bPassed)

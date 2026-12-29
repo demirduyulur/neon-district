@@ -32,6 +32,7 @@ public:
 
 	void StartBenchmark();
 	bool IsBenchmarkRunning() const;
+	int32 GetBenchmarkMinutesLeft() const;
 	void OnBenchmarkDone(const FString& Summary, bool bPassed);
 
 	/** One line about the last benchmark, or empty. */

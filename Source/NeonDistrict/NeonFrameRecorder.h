@@ -9,7 +9,7 @@
 struct FNeonFrame
 {
 	float FrameMs = 0;
-	float GpuMs = 0;    // 0 if the engine doesn't know
+	float GpuMs = 0;    // of the newest frame that the GPU has finished, so an earlier one. 0 if the engine doesn't know
 	float MemoryGB = 0; // 0 if macOS doesn't say
 };
 

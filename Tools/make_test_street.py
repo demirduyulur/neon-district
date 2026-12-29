@@ -22,11 +22,11 @@ SURFACES = {
     "Sidewalk": ((0.07, 0.07, 0.075), 0.4, 0),
     "Concrete": ((0.12, 0.12, 0.13), 0.8, 0),
     "Brick": ((0.1, 0.05, 0.04), 0.85, 0),
-    "WindowWarm": ((1, 0.62, 0.3), 0.5, 2),
-    "WindowCold": ((0.55, 0.75, 1), 0.5, 1.5),
-    "NeonPink": ((1, 0.05, 0.45), 0.5, 15),
-    "NeonCyan": ((0.02, 0.8, 1), 0.5, 15),
-    "NeonAmber": ((1, 0.4, 0.03), 0.5, 15),
+    "WindowWarm": ((1, 0.62, 0.3), 0.5, 0.4),
+    "WindowCold": ((0.55, 0.75, 1), 0.5, 0.3),
+    "NeonPink": ((1, 0.05, 0.45), 0.5, 2),
+    "NeonCyan": ((0.02, 0.8, 1), 0.5, 1.2),
+    "NeonAmber": ((1, 0.4, 0.03), 0.5, 2),
 }
 
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
@@ -120,7 +120,7 @@ def build_street(surfaces):
                 lamp = spawn(unreal.PointLight, middle, side * (FACADE - 250), 600).point_light_component
                 lamp.set_mobility(unreal.ComponentMobility.MOVABLE)
                 lamp.set_intensity_units(unreal.LightUnits.CANDELAS)
-                lamp.set_intensity(60)
+                lamp.set_intensity(200)
                 lamp.set_attenuation_radius(1500)
                 lamp.set_light_color(unreal.LinearColor(*SURFACES[sign][0]))
                 lamp.set_cast_shadows(False)
@@ -131,12 +131,26 @@ def build_street(surfaces):
 def add_night():
     moon = spawn(unreal.DirectionalLight, 0, 0, 5000, unreal.Rotator(pitch=-50, yaw=35)).light_component
     moon.set_mobility(unreal.ComponentMobility.MOVABLE)
-    moon.set_intensity(0.3)  # lux
+    moon.set_intensity(1)  # lux
     moon.set_light_color(unreal.LinearColor(0.6, 0.75, 1))
     fog = spawn(unreal.ExponentialHeightFog, 0, 0, 0).component
     fog.set_fog_density(0.03)
-    fog.set_fog_inscattering_color(unreal.LinearColor(0.01, 0.012, 0.03))
+    fog.set_fog_inscattering_color(unreal.LinearColor(0.03, 0.036, 0.09))
     spawn(unreal.PlayerStart, 1500, 0, 200)
+
+    # Unreal's automatic exposure brightens a dark street until the neon burns out to white. So it's fixed.
+    look = spawn(unreal.PostProcessVolume, 0, 0, 0)
+    look.set_editor_property("unbound", True)
+    settings = look.get_editor_property("settings")
+    for name, value in (
+        ("auto_exposure_method", unreal.AutoExposureMethod.AEM_MANUAL),
+        ("auto_exposure_apply_physical_camera_exposure", False),
+        ("auto_exposure_bias", 1),
+        ("bloom_intensity", 1.5),
+    ):
+        settings.set_editor_property(f"override_{name}", True)
+        settings.set_editor_property(name, value)
+    look.set_editor_property("settings", settings)
 
 
 require(levels.new_level(MAP), "create the map")

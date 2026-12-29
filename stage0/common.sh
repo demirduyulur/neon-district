@@ -1,6 +1,10 @@
 # Shared helpers for the scripts in stage0 and Tools. Written for the bash 3.2 that macOS ships.
 
-die() { echo; echo "STOPPED: $1"; if [ -n "${2:-}" ]; then echo "$2"; fi; exit 1; }
+die() { # reason, advice
+  echo; echo "STOPPED: $1"; if [ -n "${2:-}" ]; then echo "$2"; fi
+  if [ -f "${result:-}" ]; then printf '\nSTOPPED: %s\n' "$1" >>"$result"; fi
+  exit 1
+}
 
 # A new Xcode isn't used until somebody selects it with a password. This selects it for these scripts only.
 selected_xcode=$(xcode-select -p 2>/dev/null)
@@ -124,12 +128,15 @@ say() { echo "$1" | tee -a "$result"; } # the script sets $result to its result 
 took() { local s=$(($(date +%s) - $1)); printf '%dm %02ds' $((s / 60)) $((s % 60)); }
 
 explain() { # log file: turn a known failure into plain words
-  if grep -qE 'Failed to finalize the \.app|Bad file descriptor' "$1"; then
+  if grep -q 'No space left on device' "$1"; then echo "The disk is full."
+  elif grep -q 'detritus not allowed' "$1"; then echo "Code signing choked on file attributes. Usual cause: a synced folder."
+  elif grep -q 'Bad file descriptor' "$1"; then
     echo "This is the Xcode 27 packaging bug (UE-396802). Your code compiled. Epic's 5.8.4 notes list a fix."
+  elif grep -q 'Failed to finalize the \.app' "$1"; then
+    echo "Your code compiled, but Xcode couldn't finish the app:"
+    grep -aE '(error|Error):' "$1" | head -5
   elif grep -q 'missing Metal Toolchain' "$1"; then echo "Shaders can't compile without: xcodebuild -downloadComponent MetalToolchain"
   elif grep -q 'with this engine distribution' "$1"; then echo "This launcher engine can't build that configuration."
-  elif grep -q 'detritus not allowed' "$1"; then echo "Code signing choked on file attributes. Usual cause: a synced folder."
-  elif grep -q 'No space left on device' "$1"; then echo "The disk is full."
   elif grep -q 'LogPython: Error' "$1"; then grep -a 'LogPython: Error' "$1" | tail -3
   else grep -aE '(error|Error):' "$1" | head -5; fi
   echo "Full log: $1"
@@ -146,6 +153,7 @@ step() { # label, log file, command...
 # Programs that have to end with the script, also after Ctrl-C
 program='' helper=''
 trap 'kill $helper 2>/dev/null; kill -9 $program 2>/dev/null' EXIT
+trap 'die "This script was stopped from outside, for example with Ctrl-C."' INT TERM HUP
 
 # Runs a program until it quits, for $1 seconds at most. Once the command $2 succeeds, the program is
 # done and gets 30 more seconds to quit.
@@ -176,9 +184,15 @@ run_app() { # seconds, app, options...: the app has to quit by itself
 }
 
 package_app() { # engine, project file, configuration, new folder, log file: sets $app to the packaged app
-  step "Package a $3 app" "$5" "$1/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun "-project=$2" -platform=Mac "-clientconfig=$3" \
-    -build -cook -stage -pak -package -archive "-archivedirectory=$4" -nop4 -unattended -utf8output
+  step "Package a $3 app" "$5" run_uat "$@"
   app=$(find_app "$4")
   [ -n "$app" ] || die "Packaging $3 reported success but left no .app in $4" "Full log: $5"
+  codesign --verify --strict "$app" || die "The packaged app is incomplete." "Full log: $5"
+}
+run_uat() { # the same as package_app
+  "$1/Engine/Build/BatchFiles/RunUAT.sh" BuildCookRun "-project=$2" -platform=Mac "-clientconfig=$3" \
+    -build -cook -stage -pak -package -archive "-archivedirectory=$4" -nop4 -unattended -utf8output || return 1
+  # Unreal also reports success if Xcode failed. Only a finished app gets this line.
+  grep -q 'for running fully self-contained' "$5"
 }
 find_app() { find "$1" -name '*.app' -prune 2>/dev/null | head -1; }

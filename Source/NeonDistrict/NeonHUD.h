@@ -16,6 +16,7 @@ class ANeonHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 	void ToggleOverlay() { bShowOverlay = !bShowOverlay; }
+	bool IsOverlayShown() const { return bShowOverlay; }
 
 private:
 	bool bShowOverlay = true;
