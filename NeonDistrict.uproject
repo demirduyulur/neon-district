@@ -27,6 +27,7 @@
 		}
 	],
 	"TargetPlatforms": [
-		"Mac"
+		"Mac",
+		"Windows"
 	]
 }

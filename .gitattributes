@@ -12,3 +12,5 @@
 *.ogg filter=lfs diff=lfs merge=lfs -text
 *.ttf filter=lfs diff=lfs merge=lfs -text
 *.otf filter=lfs diff=lfs merge=lfs -text
+# Windows needs its own line endings in these.
+*.bat text eol=crlf

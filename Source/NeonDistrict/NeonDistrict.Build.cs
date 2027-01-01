@@ -9,6 +9,9 @@ public class NeonDistrict : ModuleRules
 		PrivateDependencyModuleNames.AddRange(new string[] {
 			"AnimGraphRuntime", "ApplicationCore", "AudioMixer", "ChaosVehicles", "ChaosVehiclesCore", "Chaos", "Core", "CoreUObject", "DeveloperSettings", "Engine", "EnhancedInput",
 			"InputCore", "Json", "PhysicsCore", "RHI", "RenderCore", "Slate", "SlateCore", "UMG" });
-		PublicFrameworks.Add("CoreGraphics");
+		if (Target.Platform == UnrealTargetPlatform.Mac)
+		{
+			PublicFrameworks.Add("CoreGraphics");
+		}
 	}
 }

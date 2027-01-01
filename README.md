@@ -64,6 +64,12 @@ bash Tools/bench.sh --build-only
 
 `check.sh` compares your Mac with what Unreal needs and changes nothing. `bench.sh` builds the game and prints where the finished app is.
 
+### Windows (not tested yet)
+
+The project is prepared for Windows, but nobody has built it there so far. You need Windows 11, a graphics card with hardware ray tracing, Unreal Engine 5.8, Git LFS, and Visual Studio with the workload "Game development with C++".
+
+Clone the project as above, then double-click `Tools\build-windows.bat`. The finished game ends up in `Packaged\Windows`.
+
 Plans and technical notes are in [PLAN.md](PLAN.md).
 
 ## Credits

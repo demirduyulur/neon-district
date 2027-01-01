@@ -19,7 +19,7 @@ void ANeonHUD::DrawHUD()
 		// Drawing the overlay costs time, so it stays out of the benchmark. A long flight only says why the game plays by itself.
 		if (const int32 Minutes = GameMode->GetBenchmarkMinutesLeft())
 		{
-			DrawText(FString::Printf(TEXT("Benchmark, %d min left. Please leave the Mac alone. Esc quits."), Minutes), FLinearColor::White, Margin, Margin, nullptr, Scale);
+			DrawText(FString::Printf(TEXT("Benchmark, %d min left. Please leave the computer alone. Esc quits."), Minutes), FLinearColor::White, Margin, Margin, nullptr, Scale);
 		}
 		return;
 	}

@@ -4,11 +4,16 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
 
+#if PLATFORM_MAC
 #include <mach/mach.h>
+#else
+#include "HAL/PlatformMemory.h"
+#endif
 
-// The game's memory as Activity Monitor shows it. On Apple silicon that includes what the GPU uses.
+// The game's memory as Activity Monitor shows it. On Apple silicon that includes what the GPU uses, on Windows it doesn't.
 static float ReadMemoryGB()
 {
+#if PLATFORM_MAC
 	task_vm_info_data_t Info;
 	mach_msg_type_number_t Count = TASK_VM_INFO_COUNT;
 	if (task_info(mach_task_self(), TASK_VM_INFO, reinterpret_cast<task_info_t>(&Info), &Count) != KERN_SUCCESS)
@@ -16,6 +21,9 @@ static float ReadMemoryGB()
 		return 0;
 	}
 	return static_cast<float>(Info.phys_footprint / 1073741824.0);
+#else
+	return static_cast<float>(FPlatformMemory::GetStats().UsedPhysical / 1073741824.0);
+#endif
 }
 
 void UNeonFrameRecorder::Initialize(FSubsystemCollectionBase& Collection)

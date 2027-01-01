@@ -80,7 +80,7 @@ void UNeonLoading::OnWorldBeginPlay(UWorld& World)
 			.Text(TAttribute<FText>::CreateLambda([Self]()
 			{
 				const int32 Percent = Self.IsValid() ? FMath::RoundToInt(Self->Share * 100) : 100;
-				return FText::FromString(Self.IsValid() && Self->MostRequests > 300 ? FString::Printf(TEXT("Preparing the city for this Mac  %d%%"), Percent) : FString(TEXT("Amagiri, 23:40. Still raining.")));
+				return FText::FromString(Self.IsValid() && Self->MostRequests > 300 ? FString::Printf(TEXT("Preparing the city for this computer  %d%%"), Percent) : FString(TEXT("Amagiri, 23:40. Still raining.")));
 			}))
 		]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(96, 0, 0, 96)
