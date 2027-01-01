@@ -15,7 +15,7 @@ Everything here was free and needed no account. The downloads are in `~/UnrealPr
 | Source | Used for | License |
 |---|---|---|
 | [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), © 2024 Darmstadt Graphics Group GmbH, model and textures by Eric Chadwick | Base of the sports car. Changed: logos removed, new paint and lights, split into parts | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
-| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft | People and their movements. Textures made smaller | [MIT](https://github.com/microsoft/Microsoft-Rocketbox/blob/master/LICENSE.md) |
+| [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), © 2020 Microsoft | People and their movements. Textures made smaller | [MIT](Licenses/Microsoft-Rocketbox.txt) |
 | [Poly Haven](https://polyhaven.com) | Street furniture | [CC0](https://polyhaven.com/license) |
 
 ## Textures
