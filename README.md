@@ -1,10 +1,10 @@
 <p align="center"><img src="Docs/logo.png" alt="AMAGIRI, Night Courier, in pink and blue neon letters" width="640"></p>
 
-# Neon District
+# Amagiri Night Courier
 
 An open-world action and driving game for macOS, made with Unreal Engine 5. You play a courier in Amagiri, a rainy neon district of about 1 km × 1 km, on foot and by car.
 
-> **Full version for the Mac**, with three main missions. [Download the game](https://github.com/demirduyulur/neon-district/releases/latest) (1.15 GB). You need a Mac with Apple silicon and macOS 14 or newer.
+> **Full version for the Mac**, with three main missions. [Download the game](https://github.com/demirduyulur/amagiri-night-courier/releases/latest) (1.15 GB). You need a Mac with Apple silicon and macOS 14 or newer.
 >
 > macOS blocks it the first time. Open **System Settings > Privacy & Security** and click **Open Anyway**.
 
@@ -58,8 +58,8 @@ You need a Mac with Apple silicon, Unreal Engine 5.8, the full Xcode and [Git LF
 
 ```sh
 git lfs install
-git clone https://github.com/demirduyulur/neon-district.git
-cd neon-district
+git clone https://github.com/demirduyulur/amagiri-night-courier.git
+cd amagiri-night-courier
 bash stage0/check.sh
 bash Tools/bench.sh --build-only
 ```
