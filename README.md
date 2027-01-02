@@ -4,7 +4,7 @@
 
 An open-world action and driving game for macOS, made with Unreal Engine 5. You play a courier in Amagiri, a rainy neon district of about 1 km × 1 km, on foot and by car.
 
-> There is no ready-made download yet, so you have to [build it yourself](#build-it-yourself) for now. Finished versions will appear under [Releases](https://github.com/demirduyulur/neon-district/releases).
+> **Full version for the Mac**, with three main missions. There is no ready-made download yet, so you have to [build it yourself](#build-it-yourself) for now. Finished versions will appear under [Releases](https://github.com/demirduyulur/neon-district/releases).
 
 ## What's in it
 
